@@ -21,6 +21,9 @@
          </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
+   <CleanAction
+      buildConfiguration = "Debug">
+   </CleanAction>
    <TestAction
       buildConfiguration = "Debug"
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
