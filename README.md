@@ -42,7 +42,7 @@
 
 ## Android 客户端
 
-安卓客户端位于 `android/`，采用 WebView 混合架构，内置档案库域名 `https://dadoubao.442580.xyz`，打开即用，无需手动填写服务器地址。最低支持 Android 8.0（API 26）。
+安卓客户端位于 `android/`，采用 WebView 混合架构，内置档案库域名 `https://dadoubao.442580.xyz`，打开即用，无需手动填写服务器地址。最低支持 Android 8.0（API 26）。预编译安装包可在 [GitHub Releases](https://github.com/MrLee980/dadoubao/releases/latest) 下载。
 
 - **双层升级**：网页层随服务端 .zdup 自动同步，App 下次打开即加载新版；原生壳通过签名包 `.dapk` 独立升级，App 启动时自动检查并弹窗提示，支持强制更新。
 - **信任体系**：`.dapk` 与网页升级共用同一把 Ed25519 密钥，App 内置公钥验签并二次校验 APK 哈希。
