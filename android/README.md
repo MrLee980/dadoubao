@@ -16,7 +16,7 @@
 ```
 android/
 ├── app/
-│   ├── build.gradle.kts          # 模块构建配置、签名、依赖（版本 0.5.3 / versionCode 2）
+│   ├── build.gradle.kts          # 模块构建配置、签名、依赖（版本 0.5.4 / versionCode 3）
 │   ├── proguard-rules.pro
 │   └── src/
 │       ├── main/

@@ -11,7 +11,7 @@ on:
       version:
         description: '版本号（用于命名安装包）'
         required: false
-        default: '0.5.3'
+        default: '0.5.4'
 
 permissions:
   contents: write
@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  DEFAULT_VERSION: '0.5.3'
+  DEFAULT_VERSION: '0.5.4'
 
 jobs:
   # ---------------------------------------------------------------- Android

@@ -5,4 +5,5 @@
     <color name="white">#FFFFFFFF</color>
     <color name="splash_bg">#F2F5FC</color>
     <color name="text_main">#1B253C</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
 </resources>

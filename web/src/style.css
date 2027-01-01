@@ -219,24 +219,12 @@ b {
 .logo {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #568bff, #2247e9);
+  border-radius: 50%;
+  background: url('./assets/logo.png') center / cover no-repeat;
   display: inline-block;
   position: relative;
-  box-shadow: 0 4px 8px #3463f32e;
+  box-shadow: 0 2px 6px #1b253c26;
   flex-shrink: 0;
-}
-.logo:before {
-  content: '豆';
-  position: absolute;
-  inset: 0;
-  color: #fff;
-  font:
-    700 21px/34px 'PingFang SC',
-    'Microsoft YaHei',
-    sans-serif;
-  text-align: center;
-  letter-spacing: 0;
 }
 .brand {
   font-size: 23px;
