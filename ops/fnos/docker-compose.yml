@@ -1,0 +1,26 @@
+services:
+  archive:
+    build: ./app
+    restart: unless-stopped
+    user: "10001:10001"
+    environment:
+      DDB_PRIVATE_FIRST: "1"
+      ARCHIVE_HOST: "dadoubao.example.com"
+    volumes:
+      - records:/data
+    ports:
+      - "127.0.0.1:18780:8000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777
+    mem_limit: 3g
+    pids_limit: 128
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  records:
+    name: dadoubao_records_v1

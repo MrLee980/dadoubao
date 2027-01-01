@@ -1,0 +1,277 @@
+"""End-to-end test against disposable copies, disposable data and a one-off signing key."""
+
+import base64
+import hashlib
+import http.client
+import json
+import os
+import shutil
+import socket
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+from contextlib import contextmanager
+from http.cookies import SimpleCookie
+from pathlib import Path
+
+import pyotp
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from pycrdt import Doc, Map
+from release import BASE, build
+
+from maintenance.package import BUILTIN
+
+HOST = "archive.example.test"
+
+
+class Browser:
+    def __init__(self, port):
+        self.port = port
+        self.cookies = {}
+        self.csrf = ""
+        self.request("/maintenance/session")
+
+    def request(self, path, data=None, code=200, **extra):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
+        headers = {
+            "Cookie": "; ".join(f"{k}={v}" for k, v in self.cookies.items()),
+            "Host": HOST,
+            "Origin": "https://" + HOST,
+            "X-CSRFToken": self.csrf,
+            **extra,
+        }
+        if isinstance(data, bytes):
+            headers["Content-Type"] = "application/octet-stream"
+        elif data is not None:
+            data = json.dumps(data).encode()
+            headers["Content-Type"] = "application/json"
+        try:
+            c.request("GET" if data is None else "POST", path, data, headers)
+            r = c.getresponse()
+            body = r.read()
+            for k, v in r.getheaders():
+                if k.lower() == "set-cookie":
+                    assert "Secure" in v
+                    self.cookies.update(
+                        {n: i.value for n, i in SimpleCookie(v).items()}
+                    )
+            assert r.status == code, (path, r.status, body[:500])
+            if "application/json" not in r.getheader("Content-Type", ""):
+                return body
+            d = json.loads(body)
+            self.csrf = d.get("csrf", self.csrf)
+            return d
+        finally:
+            c.close()
+
+    def activate(self, old, new, package=None, code=200, **opts):
+        d = {"expected": old, "target": new, "current": "p", **opts}
+        h = json.dumps(d).encode()
+        if package is not None:
+            return self.request(
+                "/maintenance/activate",
+                h + package,
+                code,
+                **{"X-Options-Size": str(len(h))},
+            )
+        return self.request("/maintenance/activate", d, code)
+
+    def wait(self, expected, ok=True):
+        for _ in range(250):
+            status = self.request("/maintenance/status")
+            if not status["phase"]:
+                assert (
+                    status["online"]
+                    and status["active"] == expected
+                    and status["history"][0]["ok"] == ok
+                ), status
+                return status["history"][0]
+            time.sleep(0.16)
+        raise AssertionError("Timed out")
+
+
+def verify(root):
+    for name in ["archive", "maintenance", "web/dist"]:
+        shutil.copytree(
+            BASE / name, root / name, ignore=shutil.ignore_patterns("__pycache__")
+        )
+    for name in ["requirements.txt", "manage.py"]:
+        shutil.copyfile(BASE / name, root / name)
+    key = Ed25519PrivateKey.generate()
+    (root / "maintenance/release.pub").write_bytes(key.public_key().public_bytes_raw())
+    state = root / "state"
+    env = {
+        **os.environ,
+        "STATE_DIR": str(state),
+        "ARCHIVE_HOST": HOST,
+        "PYTHONPATH": "",
+    }
+    for args in [("migrate", "--noinput"), ("prepare",)]:
+        subprocess.run(
+            [sys.executable, "manage.py", *args], cwd=root, env=env, check=True
+        )
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+
+    @contextmanager
+    def running():
+        with (root / "test.log").open("ab") as log:
+            proc = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-m",
+                    "gunicorn",
+                    "maintenance.gateway:application",
+                    "-c",
+                    "maintenance/gunicorn_conf.py",
+                    "--bind",
+                    f"127.0.0.1:{port}",
+                    "--workers",
+                    "1",
+                    "--threads",
+                    "8",
+                    "--no-control-socket",
+                ],
+                env=env,
+                cwd=root,
+                stderr=log,
+            )
+            try:
+                for _ in range(80):
+                    try:
+                        Browser(port)
+                        break
+                    except ConnectionRefusedError:
+                        time.sleep(0.1)
+                yield
+            except BaseException:
+                print((root / "test.log").read_text()[-4000:])
+                raise
+            finally:
+                proc.terminate()
+                proc.wait(timeout=20)
+
+    one, two, three = "9.1.1", "9.1.2", "9.1.3"
+    with running():
+        admin = Browser(port)
+        req = admin.request
+        req("/maintenance/status", code=401)
+        req(
+            "/api/register",
+            {"name": "甲", "department": "测试部", "login": "admin", "password": "p"},
+        )
+        assert req("/maintenance/status")["active"] == BUILTIN
+        staff = Browser(port)
+        employee = {
+            "name": "乙",
+            "login": "staff",
+            "password": "pass",
+            "department": "测试部",
+        }
+        staff.request("/api/register", employee)
+        req(
+            "/api/manage",
+            {
+                "action": "approve",
+                "id": req("/api/directory")["applications"][0]["id"],
+                "department": "测试部",
+            },
+        )
+        staff.request("/api/login", employee)
+        staff.request("/maintenance/status", code=403)
+        staff.request("/maintenance/inspect", b"test", 403)
+        staff.activate(BUILTIN, one, code=403)
+        index = root / "web/dist/index.html"
+        original = index.read_bytes()
+        index.write_bytes(original + b"<!--candidate-->")
+        good = build(root, one, "测试更新", key)
+        index.write_bytes(b"<html>missing assets</html>")
+        broken = build(root, two, "测试启动失败", key)
+        index.write_bytes(original)
+        model = root / "archive/models.py"
+        before = model.read_bytes()
+        model.write_bytes(before + b"\n")
+        wrong_schema = build(root, two, "结构变化", key)
+        model.write_bytes(before)
+        req("/maintenance/inspect", good, 403, **{"X-CSRFToken": ""})
+        for bad in [b"test", wrong_schema, good[:-1] + bytes([good[-1] ^ 1])]:
+            req("/maintenance/inspect", bad, 400)
+        assert req("/maintenance/inspect", good)["version"] == one
+        admin.activate(BUILTIN, one, good, 403, current="bad")
+        admin.activate(BUILTIN, one, good)
+        admin.wait(one)
+        assert b"candidate" in req("/")
+        # Create new data AFTER the upgrade, including one complete 16 MiB chunk.
+        cat = req(
+            "/api/categories/manage", {"action": "create", "name": "上会议案测试"}
+        )["items"][-1]["id"]
+        blob = b"x" * (16 * 1024**2) + b"abcd"
+        job = req("/api/upload", {"name": "测试.txt", "size": len(blob)})
+        assert job["chunk"] == job["transport"] == 16 * 1024**2
+        url = "/api/upload/" + job["key"]
+        for i, part in enumerate((blob[: job["chunk"]], blob[job["chunk"] :])):
+            req(
+                f"{url}/{i}", part, **{"X-Chunk-Hash": hashlib.sha256(part).hexdigest()}
+            )
+        pk = req(
+            url + "/finish", {"title": "归档", "categoryId": cat, "downloadable": True}
+        )["id"]
+        sheet = req(
+            "/api/cloud/save", {"title": "已编辑", "kind": "sheet", "categoryId": cat}
+        )["id"]
+        sync = f"/api/cloud/{sheet}/sync"
+        doc = Doc()
+        doc.get("cells", type=Map)["A1"] = "保留"
+        req(sync, {"epoch": 1, "update": base64.b64encode(doc.get_update()).decode()})
+        admin.activate(one, two, broken)
+        admin.wait(one, False)
+        assert b"candidate" in req("/")
+        admin.activate(one, BUILTIN)
+        history = admin.wait(BUILTIN)
+        snapshot = state / "updates" / history["snapshot"]
+        assert (snapshot / "secret").read_bytes() == (state / "secret").read_bytes()
+        db = sqlite3.connect(snapshot / "archive.sqlite3")
+        assert db.execute("select count(*) from archive_record").fetchone() == (1,)
+        db.close()
+        assert b"candidate" not in req("/")
+
+        def check_data():
+            assert req("/api/records")["rows"][0]["categoryId"] == cat
+            assert staff.request("/api/records")["count"] == 0
+            assert req(f"/api/records/{pk}/download") == blob
+            restored = Doc()
+            restored.apply_update(base64.b64decode(req(sync, {})["delta"]))
+            assert restored.get("cells", type=Map)["A1"] == "保留"
+
+        check_data()
+        admin.activate(BUILTIN, one)
+        admin.wait(one)
+        secret = req("/api/security", {"action": "start", "current": "p"})["secret"]
+        totp = pyotp.TOTP(secret)
+        req(
+            "/api/security",
+            {"action": "enable", "current": "p", "otp": totp.at(time.time() - 30)},
+        )
+        fix = build(root, three, "修复", key)
+        admin.activate(one, three, fix, 400)
+        admin.activate(one, three, fix, otp=totp.now())
+        admin.wait(three)
+        check_data()
+    with running():
+        admin.wait(three)
+        check_data()
+    (state / "updates" / (three + ".zdup")).write_bytes(b"damaged")
+    with running():
+        assert admin.wait(one)["kind"] == "启动回退"
+        check_data()
+    print(
+        "PASS: admin, CSRF, OTP, signatures, schema, failed install, snapshot, rollback, patch, restart, recovery, upload, sharing, sheet."
+    )
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as temp:
+        verify(Path(temp))

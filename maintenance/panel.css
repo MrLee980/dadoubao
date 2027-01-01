@@ -1,0 +1,289 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font:
+    14px/1.65 -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+  background: #f5f7fb;
+  color: #19253d;
+}
+header {
+  background: white;
+  border-bottom: 1px solid #e5eaf2;
+}
+header > div,
+main {
+  max-width: 950px;
+  padding: 0 24px;
+  margin: auto;
+}
+header > div,
+.brand,
+.line,
+.entry,
+.overview,
+#progress {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+header > div {
+  height: 70px;
+  color: #74839b;
+}
+.brand {
+  gap: 10px;
+  color: #17243c;
+  font-size: 22px;
+  font-weight: 700;
+}
+.brand i {
+  font-style: normal;
+  color: white;
+  background: linear-gradient(135deg, #598dff, #2247e9);
+  border-radius: 10px;
+  width: 34px;
+  text-align: center;
+  line-height: 34px;
+}
+a {
+  color: #315ff4;
+  text-decoration: none;
+}
+.back {
+  margin-left: auto;
+}
+h1 {
+  font-size: 26px;
+  letter-spacing: -0.6px;
+  margin: 28px 0 20px;
+}
+h2 {
+  font-size: 17px;
+  margin: 0 0 8px;
+}
+p,
+small {
+  color: #667791;
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+small {
+  font-size: 12px;
+  display: block;
+}
+section,
+dialog,
+#login,
+#progress {
+  background: white;
+  border-radius: 14px;
+  padding: 22px 26px;
+  border: 1px solid #e2e8f2;
+  box-shadow: 0 2px 6px #102b5604;
+  margin: 0 0 18px;
+}
+.overview {
+  justify-content: space-between;
+  background: linear-gradient(112deg, #fff 12%, #eaf1ff);
+}
+strong {
+  font-size: 28px;
+}
+.overview b,
+code {
+  display: block;
+  font:
+    600 16px/2.6 -apple-system,
+    sans-serif;
+}
+code {
+  font-family: monospace;
+  font-size: 14px;
+}
+.ok,
+.warn {
+  font-size: 12px;
+  border-radius: 6px;
+  color: #087456;
+  background: #e0f7ef;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+.warn {
+  background: #fff2de;
+  color: #a25500;
+}
+.drop {
+  position: relative;
+  background: #f6f9ff;
+  border: 1px dashed #94b5ff;
+  border-radius: 10px;
+  display: grid;
+  justify-items: center;
+  color: #315ff4;
+  padding: 18px 8px;
+  gap: 4px;
+}
+.drop:hover,
+.drop:focus-within {
+  background: #edf3ff;
+  border-color: #315ff4;
+}
+.upload {
+  font: bold 23px/26px sans-serif;
+  border-bottom: 2px solid;
+  width: 22px;
+  text-align: center;
+}
+.drop input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.entry,
+#package {
+  padding: 14px 0;
+  justify-content: space-between;
+  border-bottom: 1px solid #edf1f6;
+}
+.entry:last-child,
+#package {
+  border: 0;
+  padding-bottom: 0;
+}
+button,
+input {
+  font: inherit;
+  border-radius: 8px;
+  border: 1px solid #dbe2ef;
+  background: white;
+  color: inherit;
+  padding: 8px 16px;
+}
+button {
+  cursor: pointer;
+  white-space: nowrap;
+  color: #315ff4;
+}
+button:hover {
+  border-color: #315ff4;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.primary {
+  background: #315ff4;
+  color: white;
+  border-color: transparent;
+}
+dialog,
+#login {
+  width: min(92vw, 430px);
+  margin: auto;
+  padding: 30px;
+  color: inherit;
+}
+dialog::backdrop {
+  background: #0c1c3e60;
+  backdrop-filter: blur(3px);
+}
+label {
+  margin-top: 17px;
+  display: block;
+}
+input {
+  margin-top: 6px;
+  display: block;
+  width: 100%;
+}
+form .line {
+  justify-content: flex-end;
+  margin-top: 22px;
+}
+#login button {
+  margin-top: 24px;
+  width: 100%;
+}
+[role='alert'] {
+  color: #b32e42;
+  background: #fff1f2;
+  padding: 12px;
+  border-radius: 8px;
+  margin-bottom: 14px;
+}
+#problem {
+  margin: 10px 0;
+}
+.hint {
+  margin-bottom: 32px;
+  font-size: 13px;
+}
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 630px) {
+  main,
+  header > div {
+    padding: 0 14px;
+  }
+  header > div {
+    height: 58px;
+  }
+  section,
+  #progress {
+    padding: 18px;
+  }
+  .overview,
+  #progress,
+  #package {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .overview > div:first-child {
+    width: 100%;
+  }
+  .line,
+  .entry {
+    gap: 9px;
+  }
+  .overview b,
+  code {
+    font-size: 13px;
+  }
+  .hint {
+    font-size: 12px;
+  }
+  .entry {
+    align-items: flex-start;
+  }
+  .entry button {
+    padding: 6px 8px;
+  }
+  header span {
+    display: none;
+  }
+}
+#logout {
+  padding: 4px 10px;
+  font-size: 13px;
+  color: #52678b;
+}
+@media (max-width: 400px) {
+  header > div {
+    gap: 8px;
+  }
+  .back {
+    font-size: 13px;
+  }
+}

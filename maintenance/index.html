@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>系统升级 · 大豆包</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232e61f2'/%3E%3Cpath stroke='white' stroke-width='3' fill='none' d='M6 7h20M9 11h14v6H9zM11 19l2 5m8-5-2 5M5 25h22'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/maintenance/panel.css" />
+    <script src="/maintenance/panel.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div>
+        <a href="/" class="brand"><i>豆</i>大豆包</a><span>系统管理</span
+        ><a class="back" href="/">← 返回档案库</a><button type="button" id="logout" hidden>退出登录</button>
+      </div>
+    </header>
+    <main>
+      <h1>系统升级</h1>
+      <div role="alert" id="error" hidden></div>
+      <form id="login" hidden>
+        <h2>管理员登录</h2>
+        <p>请使用已有的管理员账号登录维护页面。</p>
+        <label>账号<input name="login" autocomplete="username" required /></label>
+        <label>密码<input name="password" type="password" autocomplete="current-password" required /></label>
+        <label id="loginOtp" hidden
+          >动态验证码<input name="otp" inputmode="numeric" autocomplete="one-time-code"
+        /></label>
+        <button class="primary">登录</button>
+      </form>
+      <div id="workspace" hidden>
+        <section class="overview">
+          <div>
+            <small>当前运行版本</small>
+            <div class="line"><strong id="active"></strong><span id="health"></span></div>
+          </div>
+          <div><small>可用版本</small><b id="count"></b></div>
+          <div><small>发布公钥指纹</small><code id="fingerprint"></code></div>
+        </section>
+        <div id="progress" hidden role="status">
+          <progress></progress><b id="phase"></b>
+          <p>请等待切换完成，暂时不要编辑或上传文件。</p>
+        </div>
+        <section>
+          <h2>安装更新</h2>
+          <p>安装前自动备份数据库和密钥。通过启动检查后才切换，原件继续保存在原目录。</p>
+          <label class="drop" id="drop"
+            ><span class="upload">↑</span><b>选择或拖入签名升级包</b><small>.zdup 文件，最大 6 MiB</small
+            ><input type="file" id="file" accept=".zdup" aria-label="选择升级包"
+          /></label>
+          <div class="line" id="package" hidden>
+            <div>
+              <b id="packageName"></b>
+              <p id="notes"></p>
+            </div>
+            <button type="button" class="primary" id="install">安装此版本</button>
+          </div>
+        </section>
+        <section>
+          <h2>版本管理</h2>
+          <p>回退只切换程序，保留当前账号、档案、协作稿及权限。可随时安装更高版本的修复包。</p>
+          <div id="versions"></div>
+        </section>
+        <section>
+          <h2>维护记录</h2>
+          <div id="history"></div>
+        </section>
+        <p class="hint">
+          主站打不开时，可直接访问
+          <a href="/maintenance/">/maintenance/</a
+          >。网页更新仅支持兼容当前数据库和运行环境的版本，不能替代异地备份。
+        </p>
+      </div>
+    </main>
+    <dialog id="confirm">
+      <form id="authorization">
+        <input hidden readonly autocomplete="username" id="identity" />
+        <h2 id="title"></h2>
+        <p>请先通知同事保存工作。切换时系统将短暂暂停服务，未同步的修改可能丢失。</p>
+        <label
+          >管理员密码<input required type="password" name="current" autocomplete="current-password"
+        /></label>
+        <label id="authOtp" hidden
+          >动态验证码（请使用未用过的新码）<input inputmode="numeric" name="otp" autocomplete="one-time-code"
+        /></label>
+        <p id="problem" role="alert" hidden></p>
+        <div class="line">
+          <button id="cancel" type="button">取消</button><button class="primary" id="apply">确认切换</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

@@ -1,0 +1,33 @@
+name: dadoubao
+services:
+  archive:
+    image: dadoubao-web:local
+    build: .
+    restart: unless-stopped
+    user: "${ZD_UID:-10001}:${ZD_GID:-10001}"
+    environment:
+      ARCHIVE_HOST: "${ARCHIVE_HOST:?请填写独立域名}"
+    volumes:
+      - type: bind
+        source: "${ZD_DATA:?请填写独立存储目录绝对路径}"
+        target: /data
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777
+    mem_limit: 3g
+    pids_limit: 128
+    networks:
+      private:
+        aliases: [dadoubao-web]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+networks:
+  private:
+    name: dadoubao-private
+    internal: true

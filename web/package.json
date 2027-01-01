@@ -1,0 +1,17 @@
+{
+  "name": "dadoubao-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@vitejs/plugin-vue": "^6.1.2",
+    "lucide-vue-next": "^1.0.0",
+    "quill": "^2.0.3",
+    "vite": "^8.4.6",
+    "vue": "^3.5.48",
+    "y-quill": "^1.0.0",
+    "yjs": "^13.6.33"
+  }
+}

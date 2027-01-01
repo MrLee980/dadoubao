@@ -1,0 +1,7 @@
+# Only when cloudflared runs on the NAS host (or in host networking mode).
+services:
+  archive:
+    ports: ["127.0.0.1:18780:8000"]
+networks:
+  private:
+    internal: false
