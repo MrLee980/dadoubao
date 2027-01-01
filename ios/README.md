@@ -15,7 +15,7 @@ ios/
 ├── Dadoubao/
 │   ├── DadoubaoApp.swift        # @main 入口
 │   ├── RootViewController.swift # 根控制器 + 加载/错误覆盖层
-│   ├── WebViewManager.swift    # WKWebView 配置、导航、JS 弹窗、文件选择
+│   ├── WebViewManager.swift    # WKWebView 配置、导航、JS 弹窗、下载拦截
 │   ├── DownloadManager.swift   # 下载处理与系统分享
 │   ├── AppConfig.swift         # 内置域名与配置
 │   ├── Info.plist              # 权限描述、方向、ATS
@@ -99,7 +99,7 @@ https://raw.githubusercontent.com/MrLee980/dadoubao/main/ios/source/altstore.jso
 ## 功能范围与限制
 
 - 网页全部业务能力在 WKWebView 中直接可用，与网页端、安卓端一致。
-- 文件选择通过 `UIDocumentPickerViewController` 实现，支持多选；相册、相机、麦克风用途已在 Info.plist 声明。
+- 文件上传使用 WKWebView 系统默认机制：网页文件输入会自动弹出系统选择器，无需自定义实现；多选由网页控件决定。相册、相机、麦克风用途已在 Info.plist 声明。
 - 下载文件保存到 App 文档目录，完成后弹出系统分享面板；已开启「文件」App 共享（`UIFileSharingEnabled`）。
 - iOS 不支持应用内直接安装升级，版本更新通过软件源重新下载签名安装完成。
 - 未签名 IPA 本身不含任何证书，安装后的有效期与权限由签名所用证书决定。
