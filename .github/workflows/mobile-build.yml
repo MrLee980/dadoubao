@@ -1,7 +1,8 @@
-name: 移动端云端构建
+name: 大豆包云端构建
 
 # 推送 main、手动触发，或推送 v* 标签时运行。
-# 双端均在云端编译：Android 在 ubuntu-latest，iOS 在 macos-latest，本地无需任何编译环境。
+# 三端全部在云端构建：Android（ubuntu-latest）、iOS（macos-latest）、网页升级包 .zdup（ubuntu-latest），
+# 本地无需任何编译环境。推送 v* 标签时自动把 APK、IPA、.zdup 一起发布到 GitHub Releases。
 on:
   push:
     branches: [main]
@@ -9,9 +10,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '版本号（用于命名安装包）'
+        description: '版本号（用于命名安装包，如 0.5.4）'
         required: false
-        default: '0.5.4'
+        default: '0.5.5'
+      notes:
+        description: '网页升级包说明（留空则取最新提交标题）'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -21,7 +26,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  DEFAULT_VERSION: '0.5.4'
+  DEFAULT_VERSION: '0.5.5'
 
 jobs:
   # ---------------------------------------------------------------- Android
@@ -135,14 +140,85 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # -------------------------------------------------------- 网页升级包 .zdup
+  web:
+    name: 构建网页升级包 .zdup
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 解析版本号与说明
+        id: ver
+        env:
+          VERSION_INPUT: ${{ github.event.inputs.version || '' }}
+          NOTES_INPUT: ${{ github.event.inputs.notes || '' }}
+        run: |
+          V="$VERSION_INPUT"
+          if [ -z "$V" ] && [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; fi
+          if [ -z "$V" ]; then V="$DEFAULT_VERSION"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          NOTES="$NOTES_INPUT"
+          if [ -z "$NOTES" ]; then NOTES="$(git log -1 --pretty=%s)"; fi
+          echo "notes<<__NOTES_EOF__" >> "$GITHUB_OUTPUT"
+          echo "$NOTES" >> "$GITHUB_OUTPUT"
+          echo "__NOTES_EOF__" >> "$GITHUB_OUTPUT"
+          echo "网页升级包版本：$V"
+
+      - name: 安装 Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: 构建网页前端（含图标等静态资源）
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          find dist -type f | sort
+
+      - name: 安装签名依赖
+        run: python3 -m pip install --quiet cryptography
+
+      - name: 写入网页发布私钥（GitHub Secrets）
+        env:
+          KEY_B64: ${{ secrets.DADOUBAO_RELEASE_KEY_B64 }}
+        run: |
+          if [ -z "$KEY_B64" ]; then
+            echo "::error::未配置 DADOUBAO_RELEASE_KEY_B64，无法签发网页升级包"
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEY_B64" | base64 -d > "$RUNNER_TEMP/release.key"
+          echo "RELEASE_KEY=$RUNNER_TEMP/release.key" >> "$GITHUB_ENV"
+
+      - name: 签发 .zdup（Ed25519 签名 + 包校验）
+        env:
+          RELEASE_NOTES: ${{ steps.ver.outputs.notes }}
+        run: |
+          python3 ops/release.py --key "$RELEASE_KEY" \
+            --version "${{ steps.ver.outputs.version }}" \
+            --notes "$RELEASE_NOTES"
+          ls -lh output/*.zdup
+
+      - name: 上传 .zdup 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: dadoubao-web-zdup
+          path: output/*.zdup
+          if-no-files-found: error
+          retention-days: 30
+
   # ----------------------------------------------------------- Releases 发布
   release:
     name: 发布到 GitHub Releases
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [android, ios]
+    needs: [android, ios, web]
     runs-on: ubuntu-latest
     steps:
-      - name: 下载双端产物
+      - name: 下载三端产物
         uses: actions/download-artifact@v4
         with:
           path: dist

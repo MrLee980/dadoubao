@@ -3,7 +3,7 @@
 大豆包 iOS 客户端采用 **WKWebView 混合架构**，与安卓客户端功能对齐：复用网页全部业务（档案管理、16 MiB 分片上传、水印预览、Yjs 实时协作等），原生层负责容器、文件选择、下载与系统分享。内置档案库域名 `https://dadoubao.442580.xyz`，打开即用。
 
 - 部署目标：iOS 15.0 及以上，支持 iPhone 与 iPad（`TARGETED_DEVICE_FAMILY = 1,2`）
-- 当前版本：0.5.4（build 3）
+- 当前版本：0.5.5（build 4）
 - 语言：Swift 5，SwiftUI 生命周期 + UIKit 根控制器
 - 包名：`com.mrlee.dadoubao`
 - 交付物：**未签名 IPA**，由全能签等工具在设备端自行签名安装
