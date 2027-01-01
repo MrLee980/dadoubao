@@ -27,7 +27,7 @@ DA0000000000000000000011 /* Products */ = {
 		DA0000000000000000000008 /* Dadoubao.app */,
 	);
 	name = Products;
-	sourceTree = '<group>';
+	sourceTree = "<group>";
 };
 
 DA0000000000000000000010 /* Dadoubao */ = {
@@ -42,7 +42,7 @@ DA0000000000000000000010 /* Dadoubao */ = {
 		DA0000000000000000000007 /* Info.plist */,
 	);
 	path = Dadoubao;
-	sourceTree = '<group>';
+	sourceTree = "<group>";
 };
 
 DA000000000000000000000F = {
@@ -51,7 +51,7 @@ DA000000000000000000000F = {
 		DA0000000000000000000010 /* Dadoubao */,
 		DA0000000000000000000011 /* Products */,
 	);
-	sourceTree = '<group>';
+	sourceTree = "<group>";
 };
 
 DA0000000000000000000013 /* Sources */ = {
