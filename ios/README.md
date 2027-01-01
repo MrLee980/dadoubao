@@ -3,6 +3,7 @@
 大豆包 iOS 客户端采用 **WKWebView 混合架构**，与安卓客户端功能对齐：复用网页全部业务（档案管理、16 MiB 分片上传、水印预览、Yjs 实时协作等），原生层负责容器、文件选择、下载与系统分享。内置档案库域名 `https://dadoubao.442580.xyz`，打开即用。
 
 - 部署目标：iOS 15.0 及以上，支持 iPhone 与 iPad（`TARGETED_DEVICE_FAMILY = 1,2`）
+- 当前版本：0.5.3（build 2）
 - 语言：Swift 5，SwiftUI 生命周期 + UIKit 根控制器
 - 包名：`com.mrlee.dadoubao`
 - 交付物：**未签名 IPA**，由全能签等工具在设备端自行签名安装
@@ -29,13 +30,13 @@ ios/
 
 ## 云端构建（推荐，本地无需 Xcode）
 
-本仓库已配置 GitHub Actions（`.github/workflows/ios-build.yml`），在公开仓库使用云端 macOS 虚拟机，**免费且无分钟限制**，虚拟机预装 Xcode 与 iOS SDK。
+本仓库已配置 GitHub Actions（`.github/workflows/mobile-build.yml`，与 Android 共用同一工作流），在公开仓库使用云端 macOS 虚拟机，**免费且无分钟限制**，虚拟机预装 Xcode 与 iOS SDK。
 
 触发方式：
 
 1. **推送 main 分支**：自动构建，产物在 Actions 页面的 Artifacts 中下载（保留 30 天）。
 2. **手动触发**：Actions 页面选择「iOS 云端构建 → Run workflow」，可指定版本号。
-3. **推送标签 `v*`**：构建并自动发布到 GitHub Releases。
+3. **推送标签 `v*`**：构建并自动把 APK 与 IPA 一起发布到 GitHub Releases。
 
 构建脚本内部执行 `xcodebuild CODE_SIGNING_ALLOWED=NO` 未签名构建，再将 `Dadoubao.app` 装入 `Payload/` 压缩为 IPA。
 
@@ -103,3 +104,5 @@ https://raw.githubusercontent.com/MrLee980/dadoubao/main/ios/source/altstore.jso
 - 下载文件保存到 App 文档目录，完成后弹出系统分享面板；已开启「文件」App 共享（`UIFileSharingEnabled`）。
 - iOS 不支持应用内直接安装升级，版本更新通过软件源重新下载签名安装完成。
 - 未签名 IPA 本身不含任何证书，安装后的有效期与权限由签名所用证书决定。
+- ProMotion 屏幕支持 120Hz：`Info.plist` 已开启 `CADisableMinimumFrameDurationOnPhone`，自绘动画与滚动可跑满 120Hz。
+- 启动优化：启动屏使用品牌底色（`LaunchBackground`），首帧渲染后再创建 `WKWebView`；网页缓存改为协议缓存策略（`index.html` 仍由服务端 `no-store` 控制每次校验）。

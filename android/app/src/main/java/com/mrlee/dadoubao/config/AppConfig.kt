@@ -2,11 +2,13 @@ package com.mrlee.dadoubao.config
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 
 /**
- * 全局配置：服务器地址可在 App 内修改并加密持久化；路径常量与网页端路由对齐。
+ * 全局配置：服务器地址等非敏感设置持久化到本地。
+ *
+ * 这里只保存服务器地址、网页版本号、上次检查时间等非敏感信息，
+ * 因此使用普通 SharedPreferences，避免 App 启动阶段初始化 Android Keystore
+ * 与加密库带来的额外耗时（冷启动可省去上百毫秒）。
  */
 class AppConfig private constructor(private val prefs: SharedPreferences) {
 
@@ -41,31 +43,18 @@ class AppConfig private constructor(private val prefs: SharedPreferences) {
         const val DEFAULT_BASE_URL = "https://dadoubao.442580.xyz"
 
         // 与服务端路由保持一致
-        const val PATH_SESSION = "/api/session"
         const val PATH_MOBILE_LATEST = "/api/mobile/latest"
-        const val MAINTENANCE_PREFIX = "/maintenance/"
 
         @Volatile
         private var instance: AppConfig? = null
 
         fun get(context: Context): AppConfig {
             return instance ?: synchronized(this) {
-                instance ?: build(context.applicationContext).also { instance = it }
+                instance ?: AppConfig(
+                    context.applicationContext
+                        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                ).also { instance = it }
             }
-        }
-
-        private fun build(context: Context): AppConfig {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            val prefs = EncryptedSharedPreferences.create(
-                context,
-                PREFS_NAME,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-            )
-            return AppConfig(prefs)
         }
     }
 }

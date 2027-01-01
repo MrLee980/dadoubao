@@ -3,11 +3,13 @@
 # 在 macOS（Xcode 命令行）上构建未签名 iOS IPA。
 # 未签名 IPA 适用于全能签等工具在设备端自行签名。
 #
-# 用法：bash ios/scripts/build-ipa.sh [版本号]
+# 用法：bash ios/scripts/build-ipa.sh [版本号] [build号]
+# 环境变量 VERSION / BUILD_NUMBER 也可指定（CI 用）。
 # 仓库根目录下运行，或脚本会自动定位。
 set -euo pipefail
 
-VERSION="${1:-0.5.2}"
+VERSION="${1:-${VERSION:-0.5.3}}"
+BUILD_NUMBER="${2:-${BUILD_NUMBER:-2}}"
 
 # 定位仓库根目录（脚本位于 ios/scripts/）
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -30,7 +32,7 @@ mkdir -p "$OUT_DIR"
 # 转为绝对路径，避免后续子 shell cd 后相对路径失效
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 
-echo "==> 未签名 Release 构建"
+echo "==> 未签名 Release 构建（版本 $VERSION，build $BUILD_NUMBER）"
 xcodebuild \
   -project "$PROJECT" \
   -scheme "$SCHEME" \
@@ -41,6 +43,8 @@ xcodebuild \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY="" \
   ONLY_ACTIVE_ARCH=NO \
+  MARKETING_VERSION="$VERSION" \
+  CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
   build
 
 APP_PATH="$(find "$DERIVED/Build/Products" -maxdepth 2 -name 'Dadoubao.app' -type d | head -n 1)"

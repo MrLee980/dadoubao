@@ -1,22 +1,20 @@
 package com.mrlee.dadoubao
 
 import android.app.AlertDialog
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.mrlee.dadoubao.config.AppConfig
 import com.mrlee.dadoubao.databinding.ActivityMainBinding
 import com.mrlee.dadoubao.update.ApkInstaller
-import com.mrlee.dadoubao.update.ReleasePackage
 import com.mrlee.dadoubao.update.UpdateInfo
 import com.mrlee.dadoubao.update.UpdateManager
 import com.mrlee.dadoubao.web.NativeBridge
@@ -32,22 +30,27 @@ class MainActivity : AppCompatActivity(), NativeBridge.Listener {
     private lateinit var installer: ApkInstaller
 
     private var backPressedAt = 0L
+    private var pageError = false
     private var updateDialog: AlertDialog? = null
     private var progressDialog: AlertDialog? = null
 
-    /** 网页文件选择：用 SAF 打开文档，支持多选 */
-    private val filePicker =
-        registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-            if (webManager.fileChooser.hasPending()) {
-                webManager.fileChooser.deliver(uris.takeIf { it.isNotEmpty() }?.toTypedArray())
-            }
+    /** 单文件选择（对应网页 <input type=file>） */
+    private val filePickerSingle =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            deliverFiles(uri?.let { listOf(it) } ?: emptyList())
         }
 
-    private val notificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    /** 多文件选择（对应网页 <input type=file multiple>） */
+    private val filePickerMultiple =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            deliverFiles(uris)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 请求屏幕支持的最高刷新率（90/120Hz），滑动更跟手
+        applyHighestRefreshRate()
+
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -59,46 +62,142 @@ class MainActivity : AppCompatActivity(), NativeBridge.Listener {
             webView = binding.webView,
             bridgeListener = this,
             onProgress = { showLoadingProgress(it) },
-            onMainFrameError = { showErrorOverlay() },
+            onPageStarted = { beginLoading() },
+            onPageFinished = { finishLoading() },
+            onMainFrameError = { showError() },
         )
         webManager.setup()
+        webManager.fileChooser.onShowFileChooser = { acceptTypes, multi ->
+            launchFilePicker(acceptTypes, multi)
+        }
 
         binding.retryButton.setOnClickListener {
-            hideOverlay()
+            beginLoading()
             webManager.loadHome()
         }
+
+        // 返回键：优先网页后退，其次双击退出
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (binding.webView.canGoBack()) {
+                    binding.webView.goBack()
+                    return
+                }
+                val now = System.currentTimeMillis()
+                if (now - backPressedAt < 2000) {
+                    finish()
+                } else {
+                    backPressedAt = now
+                    Toast.makeText(this@MainActivity, R.string.exit_confirm, Toast.LENGTH_SHORT).show()
+                }
+            }
+        })
 
         // 域名已内置，直接加载档案库首页
         webManager.loadHome()
 
-        maybeRequestNotificationPermission()
+        // 更新检查延后到首屏之后，避免与首屏渲染抢资源
         scheduleAutoUpdateCheck()
     }
 
-    // ---------- 界面状态 ----------
+    // ---------- 高刷新率 ----------
+
+    /**
+     * 把窗口的首选刷新率设为屏幕支持的最高值（如 120Hz）。
+     * 部分厂商系统默认把普通应用限制在 60Hz，这里显式声明后可获得满帧滚动。
+     */
+    @Suppress("DEPRECATION")
+    private fun applyHighestRefreshRate() {
+        try {
+            val display = windowManager.defaultDisplay
+            val maxRate = display.supportedModes.maxOfOrNull { it.refreshRate } ?: return
+            if (maxRate <= 0f) return
+            val attrs = window.attributes
+            attrs.preferredRefreshRate = maxRate
+            window.attributes = attrs
+        } catch (_: Throwable) {
+            // 个别机型不支持刷新率声明，忽略即可
+        }
+    }
+
+    // ---------- 文件选择 ----------
+
+    private fun launchFilePicker(acceptTypes: Array<String>?, multi: Boolean) {
+        if (!webManager.fileChooser.hasPending()) return
+        val types = acceptTypes.orEmpty()
+            .map { it.substringBefore(';').trim().lowercase() }
+            .filter { it.contains('/') }
+            .toTypedArray()
+        val launchTypes = if (types.isEmpty()) arrayOf("*/*") else types
+        try {
+            if (multi) filePickerMultiple.launch(launchTypes) else filePickerSingle.launch(launchTypes)
+        } catch (e: Exception) {
+            webManager.fileChooser.cancel()
+            Toast.makeText(this, R.string.file_picker_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun deliverFiles(uris: List<android.net.Uri>) {
+        if (!webManager.fileChooser.hasPending()) return
+        // 用户取消时回传 null，网页输入框才会恢复可点
+        webManager.fileChooser.deliver(uris.takeIf { it.isNotEmpty() }?.toTypedArray())
+    }
+
+    // ---------- 界面状态与过渡动画 ----------
+
+    private fun beginLoading() {
+        pageError = false
+        with(binding) {
+            overlay.animate().cancel()
+            overlay.alpha = 1f
+            overlay.visibility = View.VISIBLE
+            overlaySpinner.visibility = View.VISIBLE
+            overlayText.setText(R.string.loading)
+            retryButton.visibility = View.GONE
+        }
+    }
+
+    private fun finishLoading() {
+        binding.progressBar.visibility = View.GONE
+        if (pageError) return
+        val overlay = binding.overlay
+        if (overlay.visibility != View.VISIBLE) return
+        overlay.animate().cancel()
+        overlay.animate()
+            .alpha(0f)
+            .setDuration(220L)
+            .setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                overlay.visibility = View.GONE
+                overlay.alpha = 1f
+            }
+            .start()
+    }
 
     private fun showLoadingProgress(progress: Int) {
         if (progress in 1..99) {
-            binding.progressBar.visibility = View.VISIBLE
+            if (binding.progressBar.visibility != View.VISIBLE) {
+                binding.progressBar.visibility = View.VISIBLE
+                binding.progressBar.progress = 0
+            }
             binding.progressBar.progress = progress
         } else {
             binding.progressBar.visibility = View.GONE
         }
     }
 
-    private fun showErrorOverlay() {
-        binding.overlay.visibility = View.VISIBLE
-        binding.overlaySpinner.visibility = View.GONE
-        binding.overlayText.text = getString(R.string.update_failed)
-        binding.retryButton.visibility = View.VISIBLE
-    }
-
-    private fun hideOverlay() {
+    private fun showError() {
+        pageError = true
         with(binding) {
-            overlay.visibility = View.GONE
-            overlaySpinner.visibility = View.VISIBLE
-            overlayText.text = getString(R.string.loading)
-            retryButton.visibility = View.GONE
+            progressBar.visibility = View.GONE
+            overlay.animate().cancel()
+            overlay.alpha = 1f
+            overlay.visibility = View.VISIBLE
+            overlaySpinner.visibility = View.GONE
+            overlayText.setText(R.string.loading_failed)
+            retryButton.visibility = View.VISIBLE
+            retryButton.alpha = 0f
+            retryButton.animate().alpha(1f).setDuration(180L).start()
         }
     }
 
@@ -122,7 +221,6 @@ class MainActivity : AppCompatActivity(), NativeBridge.Listener {
                 val value = input.text.toString()
                 try {
                     AppConfig.get(this).baseUrl = value
-                    webManager.setup()
                     webManager.loadHome()
                     scheduleAutoUpdateCheck()
                 } catch (e: IllegalArgumentException) {
@@ -139,6 +237,10 @@ class MainActivity : AppCompatActivity(), NativeBridge.Listener {
 
     // ---------- 更新流程 ----------
 
+    @Suppress("DEPRECATION")
+    private val currentVersionCode: Int
+        get() = packageManager.getPackageInfo(packageName, 0).versionCode
+
     private fun scheduleAutoUpdateCheck() {
         lifecycleScope.launch {
             delay(2000)
@@ -147,15 +249,9 @@ class MainActivity : AppCompatActivity(), NativeBridge.Listener {
     }
 
     private suspend fun checkAndPromptUpdate() {
-        val currentCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            packageManager.getPackageInfo(packageName, 0).longVersionCode.toInt()
-        } else {
-            @Suppress("DEPRECATION")
-            packageManager.getPackageInfo(packageName, 0).versionCode
-        }
-        when (val result = updateManager.checkForUpdate(currentCode)) {
-            is UpdateManager.Result.Available -> showUpdateDialog(result.info)
-            else -> Unit
+        val result = updateManager.checkForUpdate(currentVersionCode)
+        if (result is UpdateManager.Result.Available) {
+            showUpdateDialog(result.info)
         }
     }
 
@@ -228,28 +324,7 @@ class MainActivity : AppCompatActivity(), NativeBridge.Listener {
         lifecycleScope.launch { checkAndPromptUpdate() }
     }
 
-    // ---------- 权限与返回键 ----------
-
-    private fun maybeRequestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (binding.webView.canGoBack()) {
-            binding.webView.goBack()
-            return
-        }
-        val now = System.currentTimeMillis()
-        if (now - backPressedAt < 2000) {
-            super.onBackPressed()
-        } else {
-            backPressedAt = now
-            Toast.makeText(this, R.string.exit_confirm, Toast.LENGTH_SHORT).show()
-        }
-    }
+    // ---------- 生命周期 ----------
 
     override fun onResume() {
         super.onResume()

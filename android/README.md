@@ -16,15 +16,14 @@
 ```
 android/
 ├── app/
-│   ├── build.gradle.kts          # 模块构建配置、签名、依赖
+│   ├── build.gradle.kts          # 模块构建配置、签名、依赖（版本 0.5.3 / versionCode 2）
 │   ├── proguard-rules.pro
 │   └── src/
 │       ├── main/
 │       │   ├── AndroidManifest.xml
 │       │   ├── java/com/mrlee/dadoubao/
-│       │   │   ├── DadoubaoApp.kt            # Application、通知渠道
-│       │   │   ├── MainActivity.kt          # 主界面、更新流程编排
-│       │   │   ├── config/AppConfig.kt      # 服务器地址（加密存储）
+│       │   │   ├── MainActivity.kt          # 主界面、更新流程编排、高刷与动画
+│       │   │   ├── config/AppConfig.kt      # 服务器地址与本地配置
 │       │   │   ├── web/                     # WebView 总装、桥接、文件选择、下载
 │       │   │   └── update/                  # 更新器、Ed25519 验证、签名包解析、安装
 │       │   └── res/
@@ -46,7 +45,22 @@ android/
 | Gradle | 8.9（wrapper 自动下载） |
 | minSdk | 26（Android 8.0） |
 
-### 命令行构建步骤
+### 云端构建（推荐，本地无需 Android SDK）
+
+仓库已配置 GitHub Actions（`.github/workflows/mobile-build.yml`），推送到 `main` 或推送 `v*` 标签即自动在 `ubuntu-latest` 上编译 APK（并跑单元测试）；推标签时自动发布到 GitHub Releases。
+
+发布签名通过仓库 Secrets 注入，签名配置在合并时优先级为「环境变量 > keystore.properties」：
+
+| Secret | 说明 |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | 发布 keystore（JKS/PKCS12）的 base64 文本 |
+| `ANDROID_KEYSTORE_PASSWORD` | keystore 密码 |
+| `ANDROID_KEY_ALIAS` | 密钥别名 |
+| `ANDROID_KEY_PASSWORD` | 密钥密码 |
+
+未配置 Secrets 时 release 会回退到调试签名（只适合临时安装，不能覆盖升级）。
+
+### 命令行构建步骤（本地，可选）
 
 1. 安装 JDK 17 与 Android cmdline-tools，通过 `sdkmanager` 安装平台与构建工具。
 2. 在 `android/` 下创建 `local.properties`，写入 SDK 路径：
@@ -76,7 +90,7 @@ keyPassword=你的密码
 ## 四、服务器地址
 
 - 档案库域名 `https://dadoubao.442580.xyz` 已内置为默认地址，App 打开即加载，无需手动填写。
-- 地址通过 `EncryptedSharedPreferences` 加密存储；仅允许 `https://`（回环 `http://127.0.0.1` 用于本机调试）。
+- 地址等本地配置保存在应用私有 `SharedPreferences`（均为非敏感配置，避免启动阶段初始化 Android Keystore 拖慢冷启动）；仅允许 `https://`（回环 `http://127.0.0.1` 用于本机调试）。
 - 如需切换服务器，可调用 `showServerSetup()` 弹出修改框。
 
 ## 五、发布安卓升级包（.dapk）
@@ -146,3 +160,11 @@ App 启动约 2 秒后自动检查更新；网页端也可通过 JS 桥 `Dadouba
 2. 在线状态等内存状态仍依赖单进程，与网页端一致。
 3. 应用内安装需要用户在系统设置中允许"安装未知来源应用"，首次会自动跳转引导。
 4. 后续可扩展：原生生物识别登录、推送通知、下载断点续传、平板自适应布局。
+
+## 八、性能与体验优化（0.5.3）
+
+- **启动速度**：去掉 `Application` 里的 Keystore/加密库初始化，配置改用普通 SharedPreferences；未使用的通知渠道、通知权限等死代码已清理。
+- **高刷新率**：启动时把窗口首选刷新率设为屏幕支持的最高值（90/120Hz）；WebView 统一硬件层渲染，滚动与动画更跟手。
+- **动画与流畅度**：加载/错误覆盖层改为全屏不透明 + 220ms 淡入淡出；去掉系统 overscroll 拉伸反馈，减少边缘重绘。
+- **操作体验**：修复网页 `<input type=file>` 无响应（补齐 `onShowFileChooser`，支持单/多选与 accept 类型过滤）；返回键改用 `OnBackPressedDispatcher` 并支持预测性返回；输入法改为 `adjustResize`，避免表单被键盘遮挡；加载失败文案修正为「无法连接到档案库」并支持重试。
+

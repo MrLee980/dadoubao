@@ -20,17 +20,22 @@
         android:layout_height="3dp"
         android:max="100"
         android:visibility="gone"
+        android:progressBackgroundTint="@android:color/transparent"
+        android:progressTint="@color/brand_primary"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
     <LinearLayout
         android:id="@+id/overlay"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@color/splash_bg"
         android:orientation="vertical"
         android:gravity="center"
-        android:visibility="gone"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="visible"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -38,14 +43,16 @@
 
         <ProgressBar
             android:id="@+id/overlaySpinner"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content" />
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:indeterminateTint="@color/brand_primary" />
 
         <TextView
             android:id="@+id/overlayText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="14dp"
+            android:textSize="14sp"
             android:textColor="@color/text_main"
             android:text="@string/loading" />
 
@@ -53,7 +60,8 @@
             android:id="@+id/retryButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="18dp"
+            android:minWidth="132dp"
             android:visibility="gone"
             android:text="@string/retry" />
     </LinearLayout>

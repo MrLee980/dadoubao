@@ -10,12 +10,12 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * App 自更新编排：检查清单 → 下载签名包 → 验签 → 调起安装。
- * 全部 IO 在 IO 调度器执行，不阻塞界面。
+ * App 自更新编排：检查清单 → 下载签名包 → 验签。
+ * 网络与磁盘 IO 在 IO 调度器执行，进度回调切回主线程，避免跨线程操作界面。
  */
-class UpdateManager(private val context: Context) {
+class UpdateManager(context: Context) {
 
-    private val config = AppConfig.get(context)
+    private val config = AppConfig.get(context.applicationContext)
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
@@ -49,7 +49,7 @@ class UpdateManager(private val context: Context) {
         }
     }
 
-    /** 下载签名包并完成验签，返回可直接安装的内容 */
+    /** 下载签名包并完成验签，返回可直接安装的内容；进度在主线程回调 */
     suspend fun downloadVerify(
         info: UpdateInfo,
         onProgress: (Int) -> Unit,
@@ -67,7 +67,9 @@ class UpdateManager(private val context: Context) {
             val body = response.body ?: throw IllegalStateException("下载内容为空")
             val total = body.contentLength()
             val source = body.source()
-            val output = java.io.ByteArrayOutputStream()
+            val output = java.io.ByteArrayOutputStream(
+                if (total in 1..Int.MAX_VALUE) total.toInt() else 64 * 1024
+            )
             val buffer = ByteArray(64 * 1024)
             var downloaded = 0L
             var lastReport = -1
@@ -80,7 +82,7 @@ class UpdateManager(private val context: Context) {
                     val percent = ((downloaded * 100) / total).toInt()
                     if (percent != lastReport) {
                         lastReport = percent
-                        onProgress(percent)
+                        withContext(Dispatchers.Main) { onProgress(percent) }
                     }
                 }
             }
@@ -90,9 +92,5 @@ class UpdateManager(private val context: Context) {
             ).use { it.readBytes() }
             ReleasePackage.parseAndVerify(raw, publicKey)
         }
-    }
-
-    suspend fun install(verified: ReleasePackage.Verified) = withContext(Dispatchers.Main) {
-        ApkInstaller(context).install(verified.apk)
     }
 }

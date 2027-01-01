@@ -42,7 +42,7 @@
 
 ## Android 客户端
 
-安卓客户端位于 `android/`，采用 WebView 混合架构，内置档案库域名 `https://dadoubao.442580.xyz`，打开即用，无需手动填写服务器地址。最低支持 Android 8.0（API 26）。预编译安装包可在 [GitHub Releases](https://github.com/MrLee980/dadoubao/releases/latest) 下载。
+安卓客户端位于 `android/`，采用 WebView 混合架构，内置档案库域名 `https://dadoubao.442580.xyz`，打开即用，无需手动填写服务器地址。最低支持 Android 8.0（API 26），高刷屏机型自动请求屏幕支持的最高刷新率（如 120Hz）。预编译安装包可在 [GitHub Releases](https://github.com/MrLee980/dadoubao/releases/latest) 下载，也可由 GitHub Actions 云端构建（见 `android/README.md`）。
 
 - **双层升级**：网页层随服务端 .zdup 自动同步，App 下次打开即加载新版；原生壳通过签名包 `.dapk` 独立升级，App 启动时自动检查并弹窗提示，支持强制更新。
 - **信任体系**：`.dapk` 与网页升级共用同一把 Ed25519 密钥，App 内置公钥验签并二次校验 APK 哈希。
@@ -53,7 +53,7 @@
 
 iOS 客户端位于 `ios/`，采用 WKWebView 混合架构，内置档案库域名 `https://dadoubao.442580.xyz`，打开即用，支持 iOS 15.0 及以上的 iPhone 与 iPad。功能与安卓端一致。
 
-- **云端编译**：通过 GitHub Actions 在云端 macOS 虚拟机构建未签名 IPA，本地无需安装 Xcode；推送代码自动构建，推送 `v*` 标签自动发布到 Releases。
+- **双端云端编译**：Android 与 iOS 都在 GitHub Actions 云端构建（Android 用 `ubuntu-latest`，iOS 用 `macos-latest`），本地无需安装 Android SDK 或 Xcode；推送代码自动构建，推送 `v*` 标签自动把 APK 与 IPA 一起发布到 Releases（工作流 `.github/workflows/mobile-build.yml`）。
 - **全能签自签**：提供软件源，全能签中添加源地址即可下载自签，后续版本在源内更新。
 - **原生能力**：文件选择、下载、系统分享；iOS 版本更新通过软件源重新签名安装完成。
 - 构建、软件源与发布流程见 [ios/README.md](ios/README.md)。

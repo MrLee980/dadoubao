@@ -3,18 +3,20 @@ package com.mrlee.dadoubao.web
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import android.graphics.Bitmap
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 
 /**
- * 控制导航：同源在 WebView 内，外部协议/域名交给系统；主框架网络错误上报。
+ * 控制导航：同源在 WebView 内，外部协议/域名交给系统；主框架错误与加载完成上报。
  */
 class AppWebClient(
     private val context: Context,
-    private val baseHost: String,
+    private val hostProvider: () -> String,
+    private val onPageStarted: () -> Unit,
+    private val onPageFinished: () -> Unit,
     private val onMainFrameError: (Int) -> Unit,
 ) : WebViewClient() {
 
@@ -23,7 +25,7 @@ class AppWebClient(
         val scheme = url.scheme ?: return false
 
         // 同源（含维护页路径）留在 WebView
-        if ((scheme == "https" || scheme == "http") && url.host == baseHost) {
+        if ((scheme == "https" || scheme == "http") && url.host == hostProvider()) {
             return false
         }
         return when (scheme) {
@@ -50,6 +52,16 @@ class AppWebClient(
             }
             else -> true
         }
+    }
+
+    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+        super.onPageStarted(view, url, favicon)
+        onPageStarted()
+    }
+
+    override fun onPageFinished(view: WebView?, url: String?) {
+        super.onPageFinished(view, url)
+        onPageFinished()
     }
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {

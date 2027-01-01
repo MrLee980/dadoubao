@@ -1,0 +1,200 @@
+name: 移动端云端构建
+
+# 推送 main、手动触发，或推送 v* 标签时运行。
+# 双端均在云端编译：Android 在 ubuntu-latest，iOS 在 macos-latest，本地无需任何编译环境。
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（用于命名安装包）'
+        required: false
+        default: '0.5.3'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEFAULT_VERSION: '0.5.3'
+
+jobs:
+  # ---------------------------------------------------------------- Android
+  android:
+    name: 构建 Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 解析版本号
+        id: ver
+        env:
+          VERSION_INPUT: ${{ github.event.inputs.version || '' }}
+        run: |
+          V="$VERSION_INPUT"
+          if [ -z "$V" ] && [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; fi
+          if [ -z "$V" ]; then V="$DEFAULT_VERSION"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "构建版本：$V"
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 准备 Android SDK（platform 34 / build-tools 34.0.0）
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "SDK=$SDK"
+          echo "sdk.dir=$SDK" > android/local.properties
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+
+      - name: 配置 Gradle 缓存
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 注入发布签名（GitHub Secrets）
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dadoubao-release.jks"
+            echo "DADOUBAO_KEYSTORE_FILE=$RUNNER_TEMP/dadoubao-release.jks" >> "$GITHUB_ENV"
+            echo "DADOUBAO_KEYSTORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "DADOUBAO_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "DADOUBAO_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "已注入发布签名"
+          else
+            echo "::warning::未配置 ANDROID_KEYSTORE_BASE64，本次将回退调试签名"
+          fi
+
+      - name: 单元测试 + 构建 Release APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
+
+      - name: 产出版本命名的 APK
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)
+          cp "$APK" "android/dadoubao-${V}.apk"
+          ls -lh "android/dadoubao-${V}.apk"
+
+      - name: 上传 APK 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: dadoubao-android-apk
+          path: android/dadoubao-*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  # -------------------------------------------------------------------- iOS
+  ios:
+    name: 构建未签名 IPA
+    runs-on: macos-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 解析版本号
+        id: ver
+        env:
+          VERSION_INPUT: ${{ github.event.inputs.version || '' }}
+        run: |
+          V="$VERSION_INPUT"
+          if [ -z "$V" ] && [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; fi
+          if [ -z "$V" ]; then V="$DEFAULT_VERSION"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "构建版本：$V"
+
+      - name: 选择 Xcode
+        run: |
+          xcodebuild -version
+          ls /Applications | grep -i Xcode || true
+
+      - name: 构建未签名 IPA
+        run: |
+          bash ios/scripts/build-ipa.sh "${{ steps.ver.outputs.version }}" "${GITHUB_RUN_NUMBER}"
+
+      - name: 上传 IPA 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: dadoubao-ios-ipa
+          path: ios/build/output/*.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+  # ----------------------------------------------------------- Releases 发布
+  release:
+    name: 发布到 GitHub Releases
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    steps:
+      - name: 下载双端产物
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: 创建或更新 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          ls -lh dist
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+              --title "大豆包 $TAG" --generate-notes
+          fi
+          echo "发行版地址：https://github.com/${GITHUB_REPOSITORY}/releases/tag/$TAG"
+
+  # ------------------------------------------------- 自动刷新 iOS 软件源
+  ios-source:
+    name: 刷新 iOS 软件源
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [release]
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出 main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: 下载 IPA 产物
+        uses: actions/download-artifact@v4
+        with:
+          name: dadoubao-ios-ipa
+          path: dist
+
+      - name: 用真实 IPA 刷新软件源（大小/日期）
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          IPA=$(ls dist/*.ipa | head -n 1)
+          python3 ops/update_ios_source.py --version "$V" --build "${GITHUB_RUN_NUMBER}" --ipa "$IPA"
+
+      - name: 提交软件源变更
+        run: |
+          if git diff --quiet -- ios/source; then
+            echo "软件源无变化，跳过提交"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ios/source
+          git commit -m "chore: 刷新 iOS 软件源（${GITHUB_REF_NAME}）"
+          git pull --rebase origin main
+          git push origin HEAD:main

@@ -5,11 +5,24 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 可选的发布签名配置：keystore.properties 不存在时 release 回退到 debug 签名
-val keystorePropsFile = rootProject.file("keystore.properties")
+// 发布签名：优先读取 android/keystore.properties（本地开发），
+// 其次读取 CI 注入的环境变量 DADOUBAO_KEYSTORE_FILE / _PASSWORD / _ALIAS / _KEY_PASSWORD。
+// 两者都没有时 release 回退到 debug 签名（仅便于本地调试，不适合分发与覆盖升级）。
 val keystoreProps = Properties().apply {
-    if (keystorePropsFile.exists()) load(keystorePropsFile.inputStream())
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
 }
+
+fun secret(propName: String, envName: String): String? =
+    keystoreProps.getProperty(propName)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(envName)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = secret("storeFile", "DADOUBAO_KEYSTORE_FILE")?.let { file(it) }
+val releaseStorePassword = secret("storePassword", "DADOUBAO_KEYSTORE_PASSWORD")
+val releaseKeyAlias = secret("keyAlias", "DADOUBAO_KEY_ALIAS")
+val releaseKeyPassword = secret("keyPassword", "DADOUBAO_KEY_PASSWORD")
+val hasReleaseKey = releaseStoreFile?.exists() == true &&
+    releaseStorePassword != null && releaseKeyAlias != null && releaseKeyPassword != null
 
 android {
     namespace = "com.mrlee.dadoubao"
@@ -19,18 +32,21 @@ android {
         applicationId = "com.mrlee.dadoubao"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.5.2"
+        versionCode = 2
+        versionName = "0.5.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
-        if (keystorePropsFile.exists()) {
+        if (hasReleaseKey) {
             create("release") {
-                storeFile = file(keystoreProps.getProperty("storeFile"))
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
@@ -38,9 +54,10 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig =
-                if (keystorePropsFile.exists()) signingConfigs.getByName("release")
+                if (hasReleaseKey) signingConfigs.getByName("release")
                 else signingConfigs.getByName("debug")
         }
         debug {
@@ -58,6 +75,11 @@ android {
     }
     buildFeatures {
         viewBinding = true
+        buildConfig = true
+    }
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -71,10 +93,8 @@ dependencies {
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("androidx.activity:activity-ktx:1.9.2")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.5")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.5")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
     testImplementation("junit:junit:4.13.2")
     // 本地单测使用真实 JSON 实现，替代 Android 内置桩

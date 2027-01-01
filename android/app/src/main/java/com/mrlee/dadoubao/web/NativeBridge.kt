@@ -2,7 +2,6 @@ package com.mrlee.dadoubao.web
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
@@ -17,6 +16,16 @@ class NativeBridge(
     private val listenerRef = WeakReference(listener)
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    /** 版本信息只在首次访问时查一次 PackageManager */
+    @Suppress("DEPRECATION")
+    private val versionName: String by lazy {
+        appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName ?: ""
+    }
+    @Suppress("DEPRECATION")
+    private val versionCode: Int by lazy {
+        appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionCode
+    }
+
     interface Listener {
         fun onWebVersionReported(version: String)
         fun onRequestAppUpdate()
@@ -26,26 +35,10 @@ class NativeBridge(
     fun platform(): String = "android"
 
     @JavascriptInterface
-    fun appVersionName(): String =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            appContext.packageManager.getPackageInfo(
-                appContext.packageName, 0,
-            ).versionName
-        } else {
-            @Suppress("DEPRECATION")
-            appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
-        }
+    fun appVersionName(): String = versionName
 
     @JavascriptInterface
-    fun appVersionCode(): Int =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            appContext.packageManager.getPackageInfo(
-                appContext.packageName, 0,
-            ).longVersionCode.toInt()
-        } else {
-            @Suppress("DEPRECATION")
-            appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionCode
-        }
+    fun appVersionCode(): Int = versionCode
 
     @JavascriptInterface
     fun onWebVersion(version: String) {
@@ -60,14 +53,20 @@ class NativeBridge(
 
     @JavascriptInterface
     fun shareText(title: String, text: String) {
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, title)
-            putExtra(Intent.EXTRA_TEXT, text)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val context = appContext
+        mainHandler.post {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            try {
+                context.startActivity(
+                    Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (_: Exception) {
+                // 无可用分享目标时忽略
+            }
         }
-        appContext.startActivity(Intent.createChooser(send, title).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        })
     }
 }

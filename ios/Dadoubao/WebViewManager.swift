@@ -8,8 +8,9 @@ final class WebViewManager: NSObject {
     let webView: WKWebView
     private weak var hostController: UIViewController?
 
-    /// 加载状态回调，供界面显示进度/错误
-    var onLoadingChanged: ((Bool) -> Void)?
+    /// 加载状态回调，供界面显示加载/错误覆盖层
+    var onLoadingStarted: (() -> Void)?
+    var onLoadingFinished: (() -> Void)?
     var onError: ((Error) -> Void)?
 
     /// 延迟绑定宿主控制器（用于先创建 manager、再建立相互引用的场景）
@@ -17,25 +18,21 @@ final class WebViewManager: NSObject {
         if hostController == nil { hostController = controller }
     }
 
-    init(controller: UIViewController?) {
-        self.hostController = controller
-
+    override init() {
         let config = WKWebViewConfiguration()
-        config.defaultWebpagePreferences.allowsContentJavaScript = true
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
-        config.dataDetectorTypes = []
-
-        let prefs = WKPreferences()
-        prefs.javaScriptCanOpenWindowsAutomatically = true
-        config.preferences = prefs
+        config.preferences.javaScriptCanOpenWindowsAutomatically = true
 
         webView = WKWebView(frame: .zero, configuration: config)
         webView.allowsBackForwardNavigationGestures = true
-        webView.scrollView.bounces = true
+        webView.isOpaque = false
+        webView.backgroundColor = .clear
+        #if DEBUG
         if #available(iOS 16.4, *) {
             webView.isInspectable = true
         }
+        #endif
 
         super.init()
 
@@ -43,12 +40,16 @@ final class WebViewManager: NSObject {
         webView.uiDelegate = self
     }
 
-    /// 加载档案库首页
+    /// 加载档案库首页。
+    /// 使用默认的协议缓存策略：index.html 由服务端 no-store 控制每次校验，带哈希的静态资源命中本地缓存，
+    /// 比强制忽略缓存更快、离线也能复用已有资源。
     func loadHome() {
-        webView.load(URLRequest(url: AppConfig.shared.homeURL, cachePolicy: .reloadIgnoringLocalCacheData))
+        webView.load(URLRequest(url: AppConfig.shared.baseURL))
     }
 
-    func reload() { webView.reload() }
+    func reload() {
+        if webView.url == nil { loadHome() } else { webView.reload() }
+    }
 
     var canGoBack: Bool { webView.canGoBack }
     func goBack() { if webView.canGoBack { webView.goBack() } }
@@ -59,20 +60,20 @@ final class WebViewManager: NSObject {
 extension WebViewManager: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        onLoadingChanged?(true)
+        onLoadingStarted?()
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        onLoadingChanged?(false)
+        onLoadingFinished?()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        onLoadingChanged?(false)
+        onLoadingFinished?()
         onError?(error)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        onLoadingChanged?(false)
+        onLoadingFinished?()
         onError?(error)
     }
 
@@ -114,9 +115,23 @@ extension WebViewManager: WKNavigationDelegate {
     }
 }
 
-// MARK: - WKUIDelegate（JS 弹窗与文件选择）
+// MARK: - WKUIDelegate（JS 弹窗与新窗口）
 
 extension WebViewManager: WKUIDelegate {
+
+    /// target="_blank" / window.open 等新窗口请求：在当前 WebView 内打开，避免点击无反应
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if let url = navigationAction.request.url,
+           let scheme = url.scheme, scheme == "http" || scheme == "https" {
+            webView.load(navigationAction.request)
+        }
+        return nil
+    }
 
     func webView(
         _ webView: WKWebView,
