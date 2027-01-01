@@ -3,7 +3,7 @@ from django.urls import path
 from django.views.static import serve
 
 from . import accounts as a
-from . import categories, cloud, preview
+from . import categories, cloud, mobile, preview
 from . import records as f
 
 dist = settings.BASE / "web/dist"
@@ -34,4 +34,6 @@ urlpatterns = [
     path("api/upload", f.begin),
     path("api/upload/<uuid:key>/<int:index>", f.chunk),
     path("api/upload/<uuid:key>/finish", f.finish),
+    path("api/mobile/latest", mobile.latest),
+    path("api/mobile/package/<str:filename>", mobile.package),
 ]

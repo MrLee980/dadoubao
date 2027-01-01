@@ -1,0 +1,27 @@
+# Gradle
+.gradle/
+build/
+
+# 本地配置（含 SDK 路径与签名凭据），不提交
+local.properties
+keystore.properties
+*.keystore
+*.jks
+
+# 构建产物
+*.apk
+*.aab
+*.dapk
+captures/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.navigation/
+
+# 系统文件
+.DS_Store
+
+# 例外：端到端测试需要的固定测试资源
+!app/src/test/resources/
+!app/src/test/resources/**
