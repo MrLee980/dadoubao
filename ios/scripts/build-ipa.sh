@@ -39,7 +39,7 @@ xcodebuild \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY="" \
   ONLY_ACTIVE_ARCH=NO \
-  clean build
+  build
 
 APP_PATH="$(find "$DERIVED/Build/Products" -maxdepth 2 -name 'Dadoubao.app' -type d | head -n 1)"
 if [ -z "$APP_PATH" ]; then
