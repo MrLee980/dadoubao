@@ -67,7 +67,7 @@ final class RootViewController: UIViewController {
         ])
         spinner.startAnimating()
         loadingLabel.text = "正在连接档案库…"
-        loadingLabel.font = .footnote
+        loadingLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
         loadingLabel.textColor = .secondaryLabel
     }
 
@@ -82,9 +82,9 @@ final class RootViewController: UIViewController {
         errorIcon.tintColor = .secondaryLabel
         errorIcon.contentMode = .scaleAspectFit
         errorTitle.text = "无法连接到档案库"
-        errorTitle.font = .headline
+        errorTitle.font = UIFont.preferredFont(forTextStyle: .headline)
         errorHint.text = "请检查网络后重试"
-        errorHint.font = .footnote
+        errorHint.font = UIFont.preferredFont(forTextStyle: .footnote)
         errorHint.textColor = .secondaryLabel
         retryButton.setTitle("重新加载", for: .normal)
         retryButton.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)

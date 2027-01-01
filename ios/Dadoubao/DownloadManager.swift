@@ -1,7 +1,6 @@
 import Foundation
 import WebKit
 import UIKit
-import UniformTypeIdentifiers
 
 /// 处理 WKWebView 触发的下载，保存到 App 文档目录，并提供系统分享。
 final class DownloadManager: NSObject, WKDownloadDelegate {

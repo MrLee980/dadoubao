@@ -1,7 +1,6 @@
 import Foundation
 import WebKit
 import UIKit
-import UniformTypeIdentifiers
 
 /// 管理 WKWebView 的创建、配置、导航与原生交互，对应安卓 WebViewManager。
 final class WebViewManager: NSObject {
@@ -156,38 +155,5 @@ extension WebViewManager: WKUIDelegate {
         })
         alert.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in completionHandler(nil) })
         hostController?.present(alert, animated: true)
-    }
-
-    /// 文件选择：对应安卓 FileChooser
-    func webView(
-        _ webView: WKWebView,
-        runOpenPanelWith parameters: WKOpenPanelParameters,
-        initiatedByFrame frame: WKFrameInfo,
-        completionHandler: @escaping ([URL]?) -> Void
-    ) {
-        let picker = UIDocumentPickerViewController(
-            forOpeningContentTypes: [UTType.item], asCopy: true
-        )
-        picker.allowsMultipleSelection = parameters.allowsMultipleSelection
-        picker.delegate = OpenPanelCoordinator.shared
-        OpenPanelCoordinator.shared.handler = completionHandler
-        hostController?.present(picker, animated: true)
-    }
-}
-
-/// 文档选择器结果中转
-final class OpenPanelCoordinator: NSObject, UIDocumentPickerDelegate {
-    static let shared = OpenPanelCoordinator()
-    var handler: (([URL]?) -> Void)?
-
-    func documentPicker(_ controller: UIDocumentPickerViewController,
-                        didPickDocumentsAt urls: [URL]) {
-        handler?(urls)
-        handler = nil
-    }
-
-    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        handler?(nil)
-        handler = nil
     }
 }
