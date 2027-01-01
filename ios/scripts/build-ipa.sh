@@ -32,7 +32,7 @@ mkdir -p "$OUT_DIR"
 # 转为绝对路径，避免后续子 shell cd 后相对路径失效
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 
-echo "==> 未签名 Release 构建（版本 $VERSION，build $BUILD_NUMBER）"
+echo "==> 未签名 Release 构建（版本 ${VERSION}，build ${BUILD_NUMBER}）"
 xcodebuild \
   -project "$PROJECT" \
   -scheme "$SCHEME" \

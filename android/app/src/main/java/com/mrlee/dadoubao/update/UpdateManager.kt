@@ -15,7 +15,8 @@ import java.util.concurrent.TimeUnit
  */
 class UpdateManager(context: Context) {
 
-    private val config = AppConfig.get(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val config = AppConfig.get(appContext)
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
@@ -87,7 +88,7 @@ class UpdateManager(context: Context) {
                 }
             }
             val raw = output.toByteArray()
-            val publicKey = context.resources.openRawResource(
+            val publicKey = appContext.resources.openRawResource(
                 com.mrlee.dadoubao.R.raw.release_pub,
             ).use { it.readBytes() }
             ReleasePackage.parseAndVerify(raw, publicKey)
