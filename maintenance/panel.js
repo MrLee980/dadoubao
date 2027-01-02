@@ -195,10 +195,9 @@ $('authorization').onsubmit = async (e) => {
       const header = new TextEncoder().encode(JSON.stringify(opts));
       await api('activate', new Blob([header, file]), { 'X-Options-Size': String(header.length) });
     } else if (installing === 'remote') {
-      const proxy = proxyPrefix() ? $('useProxy').checked : false;
       await api('activate', {
         ...opts,
-        remote: { url: remote.url, version: remote.version, proxy },
+        remote: { url: remote.url, version: remote.version, proxy: usingProxy() },
       });
     } else await api('activate', opts);
     $('confirm').close();
@@ -222,29 +221,38 @@ function cmp(a, b) {
 function proxyPrefix() {
   return (state && state.proxy) || '';
 }
-function proxyReady() {
-  const prefix = proxyPrefix();
-  $('proxyBox').hidden = !prefix;
-  if (prefix) $('proxyName').textContent = prefix.replace(/^https?:\/\//, '').replace(/\/$/, '');
-  return prefix;
+function proxies() {
+  return (state && state.proxies) || (proxyPrefix() ? [proxyPrefix()] : []);
 }
-function syncDownload() {
+function usingProxy() {
+  return !!proxyPrefix() && $('srcProxy').checked;
+}
+function selectedLink() {
   const direct = $('download').dataset.direct;
-  if (!direct) return;
-  const prefix = proxyPrefix();
-  $('download').href = prefix && $('useProxy').checked ? prefix + direct : direct;
+  if (!direct) return '';
+  return usingProxy() ? proxyPrefix() + direct : direct;
+}
+/** 按所选线路（GitHub 官方 / 代理）刷新下载链接与「更新链接」展示 */
+function syncSource() {
+  const direct = $('download').dataset.direct;
+  const link = selectedLink();
+  $('download').href = link || '#';
+  $('linkRow').hidden = !direct;
+  $('linkText').textContent = link;
+  $('srcOfficial').title = direct || '';
+  $('srcProxy').title = proxies().map((p) => p + (direct || '')).join('\n');
 }
 function showUpdate(text, notes, opts = {}) {
   $('checkText').textContent = text;
   $('checkNotes').textContent = notes || '';
   $('onlineInstall').hidden = !opts.install;
-  $('download').hidden = !opts.download;
-  if (opts.download) $('download').dataset.direct = opts.download;
+  $('download').dataset.direct = opts.download || (opts.pkg && opts.pkg.url) || '';
+  $('download').hidden = !$('download').dataset.direct;
   $('download').textContent = '下载升级包';
-  syncDownload();
-  proxyReady();
-  $('proxyBox').hidden = !proxyPrefix() || (!opts.install && !opts.download);
+  $('proxyName').textContent = proxyPrefix().replace(/^https?:\/\//, '').replace(/\/$/, '');
+  $('sources').hidden = !proxyPrefix() || !$('download').dataset.direct;
   remote = opts.install ? opts.pkg : null;
+  syncSource();
 }
 async function browserCheck(serverMsg) {
   $('checkText').textContent = '服务器无法连接 GitHub，正在用浏览器检查…';
@@ -293,7 +301,9 @@ async function checkUpdate() {
   remote = null;
   $('onlineInstall').hidden = true;
   $('download').hidden = true;
-  $('proxyBox').hidden = true;
+  $('download').dataset.direct = '';
+  $('sources').hidden = true;
+  $('linkRow').hidden = true;
   $('recheck').disabled = true;
   $('checkText').textContent = '正在检查 GitHub 新版本…';
   $('checkNotes').textContent = '';
@@ -306,8 +316,9 @@ async function checkUpdate() {
     if (l.newer) {
       showUpdate(
         '发现新版本 v' + l.version,
-        (extra ? extra + ' · ' : '') + '点「安装此版本」，验证签名并切换',
-        { install: true, pkg: l },
+        (extra ? extra + ' · ' : '') +
+          '已自动获取更新链接：点「安装此版本」由服务器下载并验证签名后切换，或选择线路后点「下载升级包」手动上传',
+        { install: true, pkg: l, download: l.url },
       );
     } else {
       showUpdate(
@@ -321,7 +332,8 @@ async function checkUpdate() {
     $('recheck').disabled = !!state?.phase;
   }
 }
-$('useProxy').onchange = () => syncDownload();
+$('srcOfficial').onchange = () => syncSource();
+$('srcProxy').onchange = () => syncSource();
 $('recheck').onclick = () => checkUpdate();
 $('onlineInstall').onclick = () => {
   if (remote) ask(remote.version, '安装', 'remote');
