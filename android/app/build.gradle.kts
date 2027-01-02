@@ -32,8 +32,8 @@ android {
         applicationId = "com.mrlee.dadoubao"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "0.5.8"
+        versionCode = 8
+        versionName = "0.5.9"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

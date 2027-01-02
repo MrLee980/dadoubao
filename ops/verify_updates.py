@@ -145,7 +145,7 @@ def verify(root):
         "ARCHIVE_HOST": HOST,
         "PYTHONPATH": "",
         "DADOUBAO_UPDATE_API": fake_url,
-        "DADOUBAO_UPDATE_PROXY": fake_url + "/gh/",
+        "DADOUBAO_UPDATE_PROXY": "http://127.0.0.1:1/dead/," + fake_url + "/gh/",
         "DADOUBAO_UPDATE_HOSTS": "127.0.0.1",
         "DADOUBAO_UPDATE_CACHE": "0",
     }
@@ -417,7 +417,8 @@ def verify(root):
         )
         found = req("/maintenance/check")
         assert found["latest"]["version"] == six and found["latest"]["newer"] is True, found
-        assert found["proxy"] == fake_url + "/gh/", found
+        assert found["proxy"] == "http://127.0.0.1:1/dead/", found
+        assert fake_url + "/gh/" in found["proxies"], found
         admin.activate(
             four,
             six,

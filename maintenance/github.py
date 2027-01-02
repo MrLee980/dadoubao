@@ -20,9 +20,15 @@ REPO = (
 )
 API = (os.getenv("DADOUBAO_UPDATE_API", "https://api.github.com").strip() or "https://api.github.com").rstrip("/")
 WEB = (os.getenv("DADOUBAO_UPDATE_WEB", "https://github.com").strip() or "https://github.com").rstrip("/")
-# 国内加速代理前缀：已配置代理的 GitHub 下载地址 = PROXY + 原始地址（如 https://ghproxy.com/https://github.com/...）
-_proxy = (os.getenv("DADOUBAO_UPDATE_PROXY", "https://ghproxy.com/").strip())
-PROXY = (_proxy.rstrip("/") + "/") if _proxy else ""
+# 国内加速代理前缀列表（逗号分隔，按顺序尝试）：代理地址 = 前缀 + 原始 GitHub 地址
+# 示例：https://gh-proxy.com/https://github.com/...
+_proxies = os.getenv(
+    "DADOUBAO_UPDATE_PROXY",
+    "https://gh-proxy.com/,https://gh-proxy.org/,https://tvv.tw/",
+).strip()
+PROXIES = [p.strip().rstrip("/") + "/" for p in _proxies.split(",") if p.strip()]
+# 首选代理前缀（供面板勾选项与浏览器兜底展示）；设为空字符串即关闭代理
+PROXY = PROXIES[0] if PROXIES else ""
 HOSTS = {
     "github.com",
     "api.github.com",
@@ -34,7 +40,7 @@ HOSTS = {
 for _extra in (os.getenv("DADOUBAO_UPDATE_HOSTS") or "").split(","):
     if _extra.strip():
         HOSTS.add(_extra.strip().lower())
-for _base in (API, WEB, PROXY):
+for _base in [API, WEB, *PROXIES]:
     _host = (urlsplit(_base).hostname or "").lower()
     if _host:
         HOSTS.add(_host)
@@ -67,23 +73,37 @@ class Trusted(urllib.request.HTTPRedirectHandler):
 
 
 def proxied(url):
-    """给 GitHub 下载地址套上代理前缀；未配置代理或已是代理地址时原样返回。"""
-    if not PROXY or not isinstance(url, str) or url.startswith(PROXY):
+    """给 GitHub 下载地址套上首选代理前缀；未配置代理或已是代理地址时原样返回。"""
+    if not PROXY or not isinstance(url, str):
+        return url
+    if any(url.startswith(p) for p in PROXIES):
         return url
     return PROXY + url
 
 
 def alternates(url):
-    """返回尝试顺序：优先用户选定的地址、其次另一条线路（直连 <-> 代理）。"""
+    """返回尝试顺序：选定的线路优先，其余代理依次备用，最后是直连（或反过来）。"""
     ensure(allowed(url), "升级包下载地址不受信任")
-    links = [url]
-    if PROXY:
-        if url.startswith(PROXY):
-            direct = url[len(PROXY):]
-            if allowed(direct):
-                links.append(direct)
-        elif allowed(url) and not url.startswith(PROXY):
-            links.append(PROXY + url)
+    links = []
+
+    def add(link):
+        if link and link not in links:
+            links.append(link)
+
+    prefix = next((p for p in PROXIES if url.startswith(p)), "")
+    base = url[len(prefix):] if prefix else url
+    git = base if allowed(base) else ""
+    if prefix:
+        add(url)
+        for p in PROXIES:
+            if git:
+                add(p + git)
+        add(git)
+    else:
+        add(url)
+        for p in PROXIES:
+            if git:
+                add(p + git)
     return links
 
 
@@ -176,7 +196,7 @@ def download(url, timeout=90):
 
 
 def fetch(url, timeout=90):
-    """下载升级包：先按指定地址（直连或代理），网络失败自动换另一条线路重试。"""
+    """下载升级包：按尝试顺序逐个线路重试（选定代理/直连 -> 其他代理 -> 另一类线路）。"""
     links = alternates(url)
     problem = None
     for link in links:

@@ -37,6 +37,7 @@ def status(r):
         **control.info(),
         "fingerprint": hashlib.sha256(PUBLIC.read_bytes()).hexdigest()[:16],
         "proxy": github.PROXY,
+        "proxies": github.PROXIES,
     }
 
 
@@ -52,7 +53,12 @@ def check(r):
         latest = github.check(current)
     except UpdateError as exc:
         return JsonResponse({"error": str(exc)}, status=502)
-    return {"current": current, "latest": latest, "proxy": github.PROXY}
+    return {
+        "current": current,
+        "latest": latest,
+        "proxy": github.PROXY,
+        "proxies": github.PROXIES,
+    }
 
 
 @endpoint(admin=True, raw=True)

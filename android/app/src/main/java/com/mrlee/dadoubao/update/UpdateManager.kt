@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 /**
  * App 自更新编排：检查新版本 → 下载安装包 → 校验。
  * 优先读取 GitHub Releases（云端构建发布的 APK），不可达时回退到服务端旧版 .dapk 清单；
- * 下载支持 ghproxy 代理前缀（国内加速）：先走选定线路，失败自动换另一条线路重试。
+ * 下载支持多个 GH 代理前缀（国内加速）：按选定顺序逐个线路重试（代理之间互为备用，最后直连）。
  */
 class UpdateManager(context: Context) {
 
@@ -88,7 +88,7 @@ class UpdateManager(context: Context) {
 
     /**
      * 下载安装包并校验，返回可直接安装的 APK 内容；进度在主线程回调。
-     * useProxy=true 时先走 ghproxy 代理前缀，失败自动改直连；useProxy=false 时先直连，失败自动改代理。
+     * useProxy=true 时依次尝试各代理前缀、最后直连；useProxy=false 时先直连、再依次尝试各代理。
      * 兼容两种来源：GitHub 发布的普通 APK（校验大小与 SHA-256）和服务端签名的 .dapk（Ed25519 验签）。
      */
     suspend fun downloadVerify(
@@ -98,19 +98,21 @@ class UpdateManager(context: Context) {
         onNotice: (String) -> Unit = {},
     ): ReleasePackage.Verified = withContext(Dispatchers.IO) {
         val direct = resolveUrl(info.packageUrl)
-        val proxied = proxiedUrl(direct)
-        val first = if (useProxy) proxied else direct
-        val second = if (useProxy) direct else proxied
-        try {
-            fetchVerified(info, first, onProgress)
-        } catch (e: Exception) {
-            if (second == first) throw e
-            withContext(Dispatchers.Main) {
-                onNotice(if (useProxy) "代理下载失败，正在改用直连重试…" else "直连失败，正在改用代理加速下载…")
+        val candidates = proxyUrls(direct)
+        val urls = (if (useProxy) candidates + direct else listOf(direct) + candidates).distinct()
+        var problem: Exception? = null
+        for ((index, url) in urls.withIndex()) {
+            try {
+                return@withContext fetchVerified(info, url, onProgress)
+            } catch (e: Exception) {
+                problem = e
+                if (index < urls.size - 1) {
+                    withContext(Dispatchers.Main) { onNotice("下载线路不可用，正在尝试备用线路…") }
+                    onProgress(0)
+                }
             }
-            onProgress(0)
-            fetchVerified(info, second, onProgress)
         }
+        throw problem ?: IllegalStateException("下载失败")
     }
 
     private suspend fun fetchVerified(
@@ -186,11 +188,27 @@ class UpdateManager(context: Context) {
     }
 
     companion object {
-        /** 国内加速代理前缀（ghproxy）：浏览器/客户端访问 GitHub 慢或失败时使用 */
-        const val PROXY_PREFIX = "https://ghproxy.com/"
+        /**
+         * 国内加速代理前缀列表（按顺序尝试，互为备用）。
+         * 只代理 GitHub 下载地址；服务端 .dapk 等地址不走代理。
+         */
+        val PROXY_PREFIXES = listOf(
+            "https://gh-proxy.com/",
+            "https://gh-proxy.org/",
+            "https://tvv.tw/",
+        )
 
-        /** 给 GitHub 下载地址套上代理前缀；其他地址（服务端 .dapk 等）原样返回 */
-        fun proxiedUrl(url: String): String =
-            if (url.startsWith("https://github.com/")) PROXY_PREFIX + url else url
+        /** 首选代理前缀（用于弹窗文案提示） */
+        const val PROXY_PREFIX = "https://gh-proxy.com/"
+
+        /** 所有代理线路的下载地址；非 GitHub 地址返回空列表 */
+        fun proxyUrls(url: String): List<String> =
+            if (url.startsWith("https://github.com/")) PROXY_PREFIXES.map { it + url } else emptyList()
+
+        /** 给 GitHub 下载地址套上首选代理前缀；其他地址（服务端 .dapk 等）原样返回 */
+        fun proxiedUrl(url: String): String {
+            val all = proxyUrls(url)
+            return if (all.isEmpty()) url else all.first()
+        }
     }
 }

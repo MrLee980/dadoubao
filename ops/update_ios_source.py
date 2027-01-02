@@ -22,7 +22,7 @@ ICON_URL = (
 )
 
 # 国内网络访问 GitHub Releases 较慢时的加速代理前缀（可用环境变量更换或设为空关闭）
-PROXY_PREFIX = os.getenv("IOS_PROXY_PREFIX", "https://ghproxy.com/").strip()
+PROXY_PREFIX = os.getenv("IOS_PROXY_PREFIX", "https://gh-proxy.com/").strip()
 if PROXY_PREFIX and not PROXY_PREFIX.endswith("/"):
     PROXY_PREFIX += "/"
 
@@ -74,7 +74,7 @@ def build_sign_source(version, date_iso, ipa_name, size, source_url):
                         "version": version,
                         "versionDate": date_iso,
                         "versionDescription": DESCRIPTION
-                        + " 本条目经 ghproxy 代理加速下载，适合国内网络，安装包与直连条目完全相同。",
+                        + " 本条目经 gh-proxy 代理加速下载，适合国内网络，安装包与直连条目完全相同。",
                         "lock": "0",  # 免费
                         "downloadURL": proxy_url(release_url(version, ipa_name)),
                         "isLanZouCloud": "0",
