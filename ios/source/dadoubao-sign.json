@@ -8,15 +8,28 @@
     {
       "name": "大豆包",
       "type": "4",
-      "version": "0.5.7",
-      "versionDate": "2027-01-02T03:08:05Z",
+      "version": "0.5.8",
+      "versionDate": "2027-01-02T03:32:23Z",
       "versionDescription": "大豆包企业内部档案库 iOS 客户端。WebView 混合架构，内置档案库域名，打开即用；支持文件选择、下载、系统分享，档案管理、实时协作、分片上传等能力与网页端一致。本包为未签名 IPA，请在全能签中选择证书后自签安装。",
       "lock": "0",
-      "downloadURL": "https://github.com/MrLee980/dadoubao/releases/download/v0.5.7/dadoubao-0.5.7.ipa",
+      "downloadURL": "https://github.com/MrLee980/dadoubao/releases/download/v0.5.8/dadoubao-0.5.8.ipa",
       "isLanZouCloud": "0",
       "iconURL": "https://raw.githubusercontent.com/MrLee980/dadoubao/main/ios/Dadoubao/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
       "tintColor": "4A7DEC",
-      "size": 3524345
+      "size": 3524719
+    },
+    {
+      "name": "大豆包（代理下载）",
+      "type": "4",
+      "version": "0.5.8",
+      "versionDate": "2027-01-02T03:32:23Z",
+      "versionDescription": "大豆包企业内部档案库 iOS 客户端。WebView 混合架构，内置档案库域名，打开即用；支持文件选择、下载、系统分享，档案管理、实时协作、分片上传等能力与网页端一致。本包为未签名 IPA，请在全能签中选择证书后自签安装。 本条目经 ghproxy 代理加速下载，适合国内网络，安装包与直连条目完全相同。",
+      "lock": "0",
+      "downloadURL": "https://ghproxy.com/https://github.com/MrLee980/dadoubao/releases/download/v0.5.8/dadoubao-0.5.8.ipa",
+      "isLanZouCloud": "0",
+      "iconURL": "https://raw.githubusercontent.com/MrLee980/dadoubao/main/ios/Dadoubao/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+      "tintColor": "4A7DEC",
+      "size": 3524719
     }
   ]
 }
