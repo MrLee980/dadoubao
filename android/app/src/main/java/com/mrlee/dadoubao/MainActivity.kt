@@ -56,6 +56,8 @@ class MainActivity : AppCompatActivity(), NativeBridge.Listener {
 
         updateManager = UpdateManager(this)
         installer = ApkInstaller(this)
+        // 清理上次更新下载的安装包（安装完成后残留的文件也在这里清掉）
+        ApkInstaller.cleanup(this)
 
         webManager = WebViewManager(
             context = this,
@@ -241,6 +243,10 @@ class MainActivity : AppCompatActivity(), NativeBridge.Listener {
     private val currentVersionCode: Int
         get() = packageManager.getPackageInfo(packageName, 0).versionCode
 
+    @Suppress("DEPRECATION")
+    private val currentVersionName: String
+        get() = packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"
+
     private fun scheduleAutoUpdateCheck() {
         lifecycleScope.launch {
             delay(2000)
@@ -249,7 +255,7 @@ class MainActivity : AppCompatActivity(), NativeBridge.Listener {
     }
 
     private suspend fun checkAndPromptUpdate() {
-        val result = updateManager.checkForUpdate(currentVersionCode)
+        val result = updateManager.checkForUpdate(currentVersionCode, currentVersionName)
         if (result is UpdateManager.Result.Available) {
             showUpdateDialog(result.info)
         }

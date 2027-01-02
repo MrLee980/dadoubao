@@ -12,6 +12,7 @@ from archive import accounts
 from archive.common import audit, endpoint, require
 from archive.models import Employee
 
+from . import github
 from .gateway import control
 from .package import LIMIT, PUBLIC, UpdateError, version
 
@@ -43,6 +44,16 @@ def bundle(r):
     return r.body
 
 
+@endpoint("GET", admin=True)
+def check(r):
+    current = control.info()["active"]
+    try:
+        latest = github.check(current)
+    except UpdateError as exc:
+        return JsonResponse({"error": str(exc)}, status=502)
+    return {"current": current, "latest": latest}
+
+
 @endpoint(admin=True, raw=True)
 def inspect(r):
     try:
@@ -53,6 +64,7 @@ def inspect(r):
 
 @endpoint(admin=True, raw=True)
 def activate(r):
+    remote = None
     if r.content_type == "application/octet-stream":
         size = int(r.headers["X-Options-Size"])
         require(0 < size < len(r.body))
@@ -63,6 +75,12 @@ def activate(r):
         require(r.content_type == "application/json")
         data = json.loads(r.body)
         raw = None
+        if isinstance(data, dict) and data.get("remote") is not None:
+            link = data["remote"]
+            require(isinstance(link, dict), "更新参数无效")
+            require(github.allowed(link.get("url")), "升级包下载地址不受信任")
+            require(link.get("version") == data.get("target"), "更新版本不一致")
+            remote = link["url"]
     require(isinstance(data, dict))
     try:
         version(data["expected"])
@@ -84,9 +102,9 @@ def activate(r):
             user.save(update_fields=["last_step"])
         accounts.Attempt.objects.filter(pk=user.login).delete()
         target = data["target"]
-        audit(user, "申请版本切换", f"{data['expected']} → {target}")
+        audit(user, "申请版本切换", f"{data['expected']} → {target}" + ("（GitHub 在线更新）" if remote else ""))
     try:
-        control.start(f"{user.name} · #{user.pk}", data["expected"], target, raw)
+        control.start(f"{user.name} · #{user.pk}", data["expected"], target, raw, remote)
         return {"accepted": True}
     except UpdateError as exc:
         return JsonResponse({"error": str(exc)}, status=409)
@@ -100,6 +118,7 @@ urlpatterns = [
     path("maintenance/login", accounts.login),
     path("maintenance/logout", accounts.logout),
     path("maintenance/status", status),
+    path("maintenance/check", check),
     path("maintenance/inspect", inspect),
     path("maintenance/activate", activate),
 ]

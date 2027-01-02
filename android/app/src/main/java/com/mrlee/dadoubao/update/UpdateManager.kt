@@ -7,10 +7,12 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
- * App 自更新编排：检查清单 → 下载签名包 → 验签。
+ * App 自更新编排：检查新版本 → 下载安装包 → 校验。
+ * 优先读取 GitHub Releases（云端构建发布的 APK），不可达时回退到服务端旧版 .dapk 清单；
  * 网络与磁盘 IO 在 IO 调度器执行，进度回调切回主线程，避免跨线程操作界面。
  */
 class UpdateManager(context: Context) {
@@ -20,6 +22,7 @@ class UpdateManager(context: Context) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(true)
         .build()
 
     sealed class Result {
@@ -28,19 +31,52 @@ class UpdateManager(context: Context) {
         data class Failure(val message: String) : Result()
     }
 
-    /** 拉取最新清单并与当前版本比较 */
-    suspend fun checkForUpdate(currentVersionCode: Int): Result = withContext(Dispatchers.IO) {
+    /** 自动检查：GitHub 发布页优先（按版本号比较），失败再查服务端清单（按 versionCode 比较） */
+    suspend fun checkForUpdate(currentVersionCode: Int, currentVersionName: String): Result =
+        withContext(Dispatchers.IO) {
+            onGitHub(currentVersionName) ?: onServer(currentVersionCode)
+        }
+
+    private fun onGitHub(currentVersionName: String): Result? {
+        val body: String
         try {
+            val request = Request.Builder()
+                .url(AppConfig.GITHUB_RELEASES_API)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "dadoubao-android")
+                .get()
+                .build()
+            body = client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                response.body?.string() ?: return null
+            }
+        } catch (e: Exception) {
+            return null
+        }
+        val latest = try {
+            GitHubReleases.latest(body)
+        } catch (e: Exception) {
+            return null
+        } ?: return null
+        return if (GitHubReleases.compareVersions(latest.version, currentVersionName) > 0) {
+            Result.Available(latest)
+        } else {
+            Result.UpToDate
+        }
+    }
+
+    private fun onServer(currentVersionCode: Int): Result {
+        return try {
             val request = Request.Builder()
                 .url(config.baseUrl + AppConfig.PATH_MOBILE_LATEST)
                 .get()
                 .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    return@withContext Result.Failure("清单服务暂不可用（${response.code}）")
+                    return Result.Failure("清单服务暂不可用（${response.code}）")
                 }
                 val body = response.body?.string()
-                    ?: return@withContext Result.Failure("清单内容为空")
+                    ?: return Result.Failure("清单内容为空")
                 val info = UpdateInfo.fromJson(JSONObject(body))
                 if (info.versionCode > currentVersionCode) Result.Available(info)
                 else Result.UpToDate
@@ -50,7 +86,10 @@ class UpdateManager(context: Context) {
         }
     }
 
-    /** 下载签名包并完成验签，返回可直接安装的内容；进度在主线程回调 */
+    /**
+     * 下载安装包并校验，返回可直接安装的 APK 内容；进度在主线程回调。
+     * 兼容两种来源：GitHub 发布的普通 APK（校验大小与 SHA-256）和服务端签名的 .dapk（Ed25519 验签）。
+     */
     suspend fun downloadVerify(
         info: UpdateInfo,
         onProgress: (Int) -> Unit,
@@ -88,10 +127,35 @@ class UpdateManager(context: Context) {
                 }
             }
             val raw = output.toByteArray()
-            val publicKey = appContext.resources.openRawResource(
-                com.mrlee.dadoubao.R.raw.release_pub,
-            ).use { it.readBytes() }
-            ReleasePackage.parseAndVerify(raw, publicKey)
+            if (isSignedPackage(raw)) {
+                val publicKey = appContext.resources.openRawResource(
+                    com.mrlee.dadoubao.R.raw.release_pub,
+                ).use { it.readBytes() }
+                ReleasePackage.parseAndVerify(raw, publicKey)
+            } else {
+                verifyApk(info, raw)
+                ReleasePackage.Verified(info, raw)
+            }
+        }
+    }
+
+    private fun isSignedPackage(raw: ByteArray): Boolean {
+        val magic = ReleasePackage.MAGIC
+        if (raw.size <= magic.size) return false
+        for (i in magic.indices) if (raw[i] != magic[i]) return false
+        return true
+    }
+
+    private fun verifyApk(info: UpdateInfo, raw: ByteArray) {
+        if (info.size > 0 && raw.size.toLong() != info.size) {
+            throw IllegalStateException("安装包大小不一致")
+        }
+        if (info.sha256.isNotBlank()) {
+            val actual = MessageDigest.getInstance("SHA-256").digest(raw)
+                .joinToString("") { "%02x".format(it) }
+            if (!actual.equals(info.sha256, ignoreCase = true)) {
+                throw IllegalStateException("安装包校验失败，请重试")
+            }
         }
     }
 }

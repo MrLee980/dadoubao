@@ -11,9 +11,11 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from contextlib import contextmanager
 from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pyotp
@@ -102,11 +104,39 @@ def verify(root):
     key = Ed25519PrivateKey.generate()
     (root / "maintenance/release.pub").write_bytes(key.public_key().public_bytes_raw())
     state = root / "state"
+    github = {"releases": [], "assets": {}}
+
+    class FakeGitHub(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            if self.path.startswith("/repos/") and self.path.endswith("/releases?per_page=30"):
+                body = json.dumps(github["releases"]).encode()
+                kind = "application/json"
+            elif self.path in github["assets"]:
+                body = github["assets"][self.path]
+                kind = "application/octet-stream"
+            else:
+                self.send_response(404)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    fake = ThreadingHTTPServer(("127.0.0.1", 0), FakeGitHub)
+    threading.Thread(target=fake.serve_forever, daemon=True).start()
+    fake_url = f"http://127.0.0.1:{fake.server_address[1]}"
     env = {
         **os.environ,
         "STATE_DIR": str(state),
         "ARCHIVE_HOST": HOST,
         "PYTHONPATH": "",
+        "DADOUBAO_UPDATE_API": fake_url,
+        "DADOUBAO_UPDATE_HOSTS": "127.0.0.1",
     }
     for args in [("migrate", "--noinput"), ("prepare",)]:
         subprocess.run(
@@ -164,6 +194,17 @@ def verify(root):
             {"name": "甲", "department": "测试部", "login": "admin", "password": "p"},
         )
         assert req("/maintenance/status")["active"] == BUILTIN
+        req("/maintenance/check", code=502)
+        req(
+            "/maintenance/activate",
+            {
+                "expected": BUILTIN,
+                "target": one,
+                "current": "p",
+                "remote": {"url": "https://evil.example/x.zdup", "version": one},
+            },
+            code=400,
+        )
         staff = Browser(port)
         employee = {
             "name": "乙",
@@ -182,6 +223,7 @@ def verify(root):
         )
         staff.request("/api/login", employee)
         staff.request("/maintenance/status", code=403)
+        staff.request("/maintenance/check", code=403)
         staff.request("/maintenance/inspect", b"test", 403)
         staff.activate(BUILTIN, one, code=403)
         index = root / "web/dist/index.html"
@@ -267,8 +309,83 @@ def verify(root):
     with running():
         assert admin.wait(one)["kind"] == "启动回退"
         check_data()
+        # Auto update from the (fake) GitHub release: check -> remote install.
+        four, five = "9.1.4", "9.1.5"
+        good_four = build(root, four, "在线更新", key)
+        tampered = bytearray(good_four)
+        tampered[-1] ^= 1
+        github["assets"]["/assets/" + four + ".zdup"] = good_four
+        github["assets"]["/assets/" + five + ".zdup"] = bytes(tampered)
+        github["releases"] = [
+            {
+                "tag_name": "v" + five,
+                "draft": False,
+                "prerelease": False,
+                "body": "损坏的升级包",
+                "published_at": "2027-01-02T00:00:00Z",
+                "assets": [
+                    {
+                        "name": f"dadoubao-{five}.zdup",
+                        "size": len(tampered),
+                        "browser_download_url": fake_url + "/assets/" + five + ".zdup",
+                    }
+                ],
+            },
+            {
+                "tag_name": "v" + four,
+                "draft": False,
+                "prerelease": False,
+                "body": "在线更新说明",
+                "published_at": "2027-01-02T00:00:00Z",
+                "assets": [
+                    {
+                        "name": f"dadoubao-{four}.apk",
+                        "size": 10,
+                        "browser_download_url": fake_url + "/assets/none.apk",
+                    },
+                    {
+                        "name": f"dadoubao-{four}.zdup",
+                        "size": len(good_four),
+                        "browser_download_url": fake_url + "/assets/" + four + ".zdup",
+                    },
+                ],
+            },
+        ]
+        found = req("/maintenance/check")
+        assert found["current"] == one and found["latest"]["version"] == five, found
+        assert found["latest"]["newer"] is True
+        used = [0]
+
+        def fresh_otp():
+            while int(time.time()) // 30 + 1 <= used[0]:
+                time.sleep(1)
+            used[0] = int(time.time()) // 30 + 1
+            return totp.at(used[0] * 30)
+
+        # A package that fails signature verification must not switch versions.
+        admin.activate(
+            one,
+            five,
+            code=200,
+            otp=fresh_otp(),
+            remote={"url": fake_url + "/assets/" + five + ".zdup", "version": five},
+        )
+        failed = admin.wait(one, False)
+        assert "签名验证失败" in failed["message"], failed
+        admin.activate(
+            one,
+            four,
+            code=200,
+            otp=fresh_otp(),
+            remote={"url": fake_url + "/assets/" + four + ".zdup", "version": four},
+        )
+        installed = admin.wait(four)
+        assert installed["kind"] == "安装更新", installed
+        assert (state / "updates" / (four + ".zdup")).read_bytes() == good_four
+        check_data()
+    fake.shutdown()
     print(
-        "PASS: admin, CSRF, OTP, signatures, schema, failed install, snapshot, rollback, patch, restart, recovery, upload, sharing, sheet."
+        "PASS: admin, CSRF, OTP, signatures, schema, failed install, snapshot, rollback, patch, restart, recovery, upload, sharing, sheet, github check, remote install."
     )
 
 

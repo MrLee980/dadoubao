@@ -47,6 +47,15 @@
         <section>
           <h2>安装更新</h2>
           <p>安装前自动备份数据库和密钥。通过启动检查后才切换，原件继续保存在原目录。</p>
+          <div class="line update" id="online">
+            <div>
+              <b id="checkText"></b>
+              <p id="checkNotes"></p>
+            </div>
+            <button type="button" id="recheck">检查更新</button>
+            <a class="button primary" id="download" hidden target="_blank" rel="noopener noreferrer">下载升级包</a>
+            <button type="button" class="primary" id="onlineInstall" hidden>安装此版本</button>
+          </div>
           <label class="drop" id="drop"
             ><span class="upload">↑</span><b>选择或拖入签名升级包</b><small>.zdup 文件，最大 6 MiB</small
             ><input type="file" id="file" accept=".zdup" aria-label="选择升级包"

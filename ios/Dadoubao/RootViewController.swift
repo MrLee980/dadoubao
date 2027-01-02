@@ -53,6 +53,8 @@ final class RootViewController: UIViewController {
         webManager.onError = { [weak self] _ in self?.showError() }
 
         webManager.loadHome()
+        // 首屏之后自动检查新版 iOS 客户端，有更新时只弹窗提示前往全能签更新
+        UpdateChecker.schedule(presenter: self)
     }
 
     // MARK: - 布局

@@ -16,7 +16,7 @@
 ```
 android/
 ├── app/
-│   ├── build.gradle.kts          # 模块构建配置、签名、依赖（版本 0.5.6 / versionCode 5）
+│   ├── build.gradle.kts          # 模块构建配置、签名、依赖（版本 0.5.7 / versionCode 6）
 │   ├── proguard-rules.pro
 │   └── src/
 │       ├── main/
@@ -122,7 +122,7 @@ python ops/release_android.py app-release.apk \
 | 参数 | 含义 |
 |---|---|
 | `--version` | 三段版本号，必须高于现网 |
-| `--code` | 整数 versionCode，必须递增；更新判断以此为准 |
+| `--code` | 整数 versionCode，必须递增；旧版 .dapk 清单按它判断更新 |
 | `--force` | 强制更新，对话框不可取消 |
 | `--min-web` | 兼容的最低网页版本 |
 | `--deploy` | 服务端 STATE 目录，传入即上线 |
@@ -134,7 +134,7 @@ python ops/release_android.py app-release.apk \
 | `/api/mobile/latest` | GET | 返回最新清单；未配置时返回空清单（version 0.0.0） |
 | `/api/mobile/package/<版本>.dapk` | GET | 下载签名包，文件名白名单校验，防路径穿越 |
 
-App 启动约 2 秒后自动检查更新；网页端也可通过 JS 桥 `DadoubaoNative.requestAppUpdate()` 主动触发。
+App 启动约 2 秒后自动检查更新：优先查询 GitHub Releases（`api.github.com/repos/MrLee980/dadoubao/releases`，取带 `.apk` 的最新正式版本并按版本号比较），下载后校验大小与 GitHub 提供的 SHA-256，再调起系统安装器覆盖安装（APK 签名由系统安装器校验）；安装完成后由 `UpdateCleanupReceiver` 与下次启动时的 `ApkInstaller.cleanup` 清理缓存中的安装包。GitHub 不可达时回退本页服务端 `/api/mobile/latest` 的 `.dapk` 清单（Ed25519 验签）。网页端也可通过 JS 桥 `DadoubaoNative.requestAppUpdate()` 主动触发。
 
 ### 4. JS 桥能力（注入对象 `DadoubaoNative`）
 
@@ -153,6 +153,7 @@ App 启动约 2 秒后自动检查更新；网页端也可通过 JS 桥 `Dadouba
 
 - `Ed25519Test`：RFC 8032 官方测试向量，验证手写 Ed25519 验证器。
 - `ReleasePackageTest`：用 Python 签发的真实 .dapk 做端到端信任链验证，并验证篡改/错误公钥被拒绝。
+- `GitHubReleasesTest`：GitHub Releases 列表解析（忽略草稿/预发布、取带 `.apk` 的最新正式版）与版本号比较。
 
 ## 七、已知限制与后续规划
 

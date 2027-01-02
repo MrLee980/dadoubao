@@ -20,6 +20,7 @@ from pathlib import Path
 from django.conf import settings
 from django.db import connections
 
+from . import github
 from .package import BASE, BUILTIN, PUBLIC, UpdateError, ensure, unpack, version
 
 log = logging.getLogger("gunicorn.error")
@@ -302,13 +303,21 @@ class Controller:
             if tmp.exists():
                 shutil.rmtree(tmp)
 
-    def start(self, actor, expected, number, raw=None):
+    def start(self, actor, expected, number, raw=None, remote=None):
         with self.gate:
             ensure(not self.phase, "已有维护任务进行中")
             ensure(expected == self.catalog["active"], "当前版本已改变，请刷新后再试")
             version(number)
             if raw is not None:
                 ensure(self.inspect(raw)["version"] == number, "所选版本与升级包不符")
+                ensure(remote is None, "升级包参数冲突")
+            elif remote is not None:
+                ensure(
+                    version(number) > version(self.catalog["active"]),
+                    "在线更新只能安装高于当前版本的升级包，返回旧版本请使用版本记录",
+                )
+                ensure(github.allowed(remote), "升级包下载地址不受信任")
+                ensure(number not in self.catalog["installed"], "该版本已在本地存在")
             else:
                 ensure(
                     number in self.catalog["installed"]
@@ -316,19 +325,19 @@ class Controller:
                     "没有可切换的版本",
                 )
             self.problem = ""
-            self.phase = "正在校验版本"
+            self.phase = "正在连接 GitHub" if remote is not None and raw is None else "正在校验版本"
             self.thread = threading.Thread(
-                target=self.switch, args=(actor, number, raw), daemon=True
+                target=self.switch, args=(actor, number, raw, remote), daemon=True
             )
             self.thread.start()
 
-    def switch(self, actor, number, raw):
+    def switch(self, actor, number, raw, remote=None):
         previous = self.service
         candidate = None
         snapshot = ""
         kind = (
             "安装更新"
-            if raw is not None
+            if raw is not None or remote is not None
             else (
                 "回退版本"
                 if version(number) < version(self.catalog["active"])
@@ -338,8 +347,15 @@ class Controller:
             )
         )
         try:
+            if raw is None and remote is not None:
+                with self.gate:
+                    self.phase = "正在从 GitHub 下载升级包"
+                raw = github.fetch(remote)
+                with self.gate:
+                    self.phase = "正在验证升级包签名"
             if raw is not None:
                 meta, files = unpack(raw, self.public)
+                ensure(meta["version"] == number, "所选版本与升级包不符")
                 notes = meta["notes"]
             else:
                 files = self.load(number)

@@ -8,8 +8,8 @@
 # 仓库根目录下运行，或脚本会自动定位。
 set -euo pipefail
 
-VERSION="${1:-${VERSION:-0.5.6}}"
-BUILD_NUMBER="${2:-${BUILD_NUMBER:-5}}"
+VERSION="${1:-${VERSION:-0.5.7}}"
+BUILD_NUMBER="${2:-${BUILD_NUMBER:-6}}"
 
 # 定位仓库根目录（脚本位于 ios/scripts/）
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

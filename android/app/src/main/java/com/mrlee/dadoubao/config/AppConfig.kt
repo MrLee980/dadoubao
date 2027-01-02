@@ -45,6 +45,10 @@ class AppConfig private constructor(private val prefs: SharedPreferences) {
         // 与服务端路由保持一致
         const val PATH_MOBILE_LATEST = "/api/mobile/latest"
 
+        // 公开仓库的 GitHub Releases 列表（云端构建发布 APK/IPA/.zdup）
+        const val GITHUB_RELEASES_API =
+            "https://api.github.com/repos/MrLee980/dadoubao/releases?per_page=30"
+
         @Volatile
         private var instance: AppConfig? = null
 

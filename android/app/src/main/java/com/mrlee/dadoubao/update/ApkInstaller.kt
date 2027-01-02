@@ -45,4 +45,16 @@ class ApkInstaller(private val context: Context) {
         }
         context.startActivity(intent)
     }
+
+    companion object {
+        /** 清理缓存中已下载的安装包：安装完成（应用被替换）或下次启动时调用 */
+        fun cleanup(context: Context) {
+            try {
+                File(context.applicationContext.cacheDir, "updates")
+                    .listFiles()?.forEach { it.delete() }
+            } catch (_: Exception) {
+                // 清理失败不影响使用
+            }
+        }
+    }
 }

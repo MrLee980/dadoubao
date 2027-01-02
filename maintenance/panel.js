@@ -4,7 +4,9 @@ let csrf,
   state,
   file,
   target,
-  installing = false,
+  installing = '',
+  remote = null,
+  wasBusy = false,
   timer;
 function msg(text = '', id = 'error') {
   const el = $(id);
@@ -37,10 +39,10 @@ function element(tag, text, style = '') {
   el.className = style;
   return el;
 }
-function ask(number, kind, upload = false) {
+function ask(number, kind, source = 'local') {
   if (state.phase) return;
   target = number;
-  installing = upload;
+  installing = source;
   $('authorization').reset();
   msg('', 'problem');
   $('title').textContent = kind + ' v' + number;
@@ -63,6 +65,8 @@ function render() {
   $('progress').hidden = !state.phase;
   $('phase').textContent = state.phase;
   $('file').disabled = !!state.phase;
+  $('recheck').disabled = !!state.phase;
+  $('onlineInstall').disabled = !!state.phase;
   $('versions').replaceChildren();
   for (const n of Object.keys(state.installed).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))) {
     const row = element('div', '', 'entry');
@@ -109,6 +113,8 @@ async function refresh() {
     msg(state.problem);
     $('workspace').hidden = false;
     if (state.phase) timer = setTimeout(refresh, 1000);
+    else if (wasBusy) checkUpdate();
+    wasBusy = !!state.phase;
   } catch (e) {
     msg(e.message);
     if (state?.phase) timer = setTimeout(refresh, 3000);
@@ -123,6 +129,7 @@ async function enter() {
     return;
   }
   await refresh();
+  checkUpdate();
 }
 $('logout').onclick = async () => {
   try {
@@ -163,7 +170,7 @@ async function inspect(candidate) {
     $('packageName').textContent = 'v' + m.version + ' · 签名已验证';
     $('notes').textContent = m.notes;
     $('package').hidden = false;
-    $('install').onclick = () => ask(m.version, '安装', true);
+    $('install').onclick = () => ask(m.version, '安装', 'upload');
   } catch (e) {
     msg(e.message);
   } finally {
@@ -184,9 +191,11 @@ $('authorization').onsubmit = async (e) => {
   $('apply').disabled = true;
   try {
     const opts = { ...Object.fromEntries(new FormData(e.target)), target, expected: state.active };
-    if (installing) {
+    if (installing === 'upload') {
       const header = new TextEncoder().encode(JSON.stringify(opts));
       await api('activate', new Blob([header, file]), { 'X-Options-Size': String(header.length) });
+    } else if (installing === 'remote') {
+      await api('activate', { ...opts, remote: { url: remote.url, version: remote.version } });
     } else await api('activate', opts);
     $('confirm').close();
     msg();
@@ -199,6 +208,98 @@ $('authorization').onsubmit = async (e) => {
   } finally {
     $('apply').disabled = false;
   }
+};
+function cmp(a, b) {
+  const x = String(a).split('.').map(Number);
+  const y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+}
+function showUpdate(text, notes, opts = {}) {
+  $('checkText').textContent = text;
+  $('checkNotes').textContent = notes || '';
+  $('onlineInstall').hidden = !opts.install;
+  $('download').hidden = !opts.download;
+  if (opts.download) $('download').href = opts.download;
+  remote = opts.install ? opts.pkg : null;
+}
+async function browserCheck(serverMsg) {
+  $('checkText').textContent = '服务器无法连接 GitHub，正在用浏览器检查…';
+  try {
+    const res = await fetch(
+      'https://api.github.com/repos/MrLee980/dadoubao/releases?per_page=30',
+      { headers: { Accept: 'application/vnd.github+json' } },
+    );
+    if (!res.ok) throw Error('HTTP ' + res.status);
+    const list = await res.json();
+    let best = null;
+    for (const r of list) {
+      if (!r || r.draft || r.prerelease) continue;
+      const v = String(r.tag_name || '').replace(/^v/i, '');
+      if (!/^\d+\.\d+\.\d+$/.test(v)) continue;
+      const asset = (r.assets || []).find((a) => String(a.name || '').endsWith('.zdup'));
+      if (!asset || !asset.browser_download_url) continue;
+      if (!best || cmp(v, best.version) > 0)
+        best = {
+          version: v,
+          notes: String(r.body || '').trim().slice(0, 800),
+          url: asset.browser_download_url,
+          size: Number(asset.size) || 0,
+        };
+    }
+    if (!best) throw Error('GitHub 发布页没有网页升级包');
+    if (cmp(best.version, state.active) > 0) {
+      const kb = '约 ' + Math.max(1, Math.round(best.size / 1024)) + ' KiB';
+      showUpdate(
+        '发现新版本 v' + best.version,
+        [best.notes, kb, '点「下载升级包」，下载后拖入下方上传区安装'].filter(Boolean).join(' · '),
+        { download: best.url },
+      );
+    } else showUpdate('已是最新版本 v' + state.active, '');
+  } catch (err) {
+    showUpdate(
+      '检查更新失败',
+      (serverMsg ? serverMsg + '；' : '') +
+        '也可以从 GitHub Releases 手动下载 .zdup 升级包后上传' +
+        (err && err.message ? '（' + err.message + '）' : ''),
+    );
+  }
+}
+async function checkUpdate() {
+  if (!state || state.phase) return;
+  remote = null;
+  $('onlineInstall').hidden = true;
+  $('download').hidden = true;
+  $('recheck').disabled = true;
+  $('checkText').textContent = '正在检查 GitHub 新版本…';
+  $('checkNotes').textContent = '';
+  try {
+    const d = await api('check');
+    const l = d.latest;
+    const extra = [l.notes, l.size ? '约 ' + Math.max(1, Math.round(l.size / 1024)) + ' KiB' : '']
+      .filter(Boolean)
+      .join(' · ');
+    if (l.newer) {
+      showUpdate(
+        '发现新版本 v' + l.version,
+        (extra ? extra + ' · ' : '') + '点「安装此版本」，验证签名并切换',
+        { install: true, pkg: l },
+      );
+    } else {
+      showUpdate(
+        '已是最新版本 v' + d.current,
+        l.version === d.current ? extra : 'GitHub 最新网页升级包为 v' + l.version + '，无需更新',
+      );
+    }
+  } catch (e) {
+    await browserCheck(e.message);
+  } finally {
+    $('recheck').disabled = !!state?.phase;
+  }
+}
+$('recheck').onclick = () => checkUpdate();
+$('onlineInstall').onclick = () => {
+  if (remote) ask(remote.version, '安装', 'remote');
 };
 api('session')
   .then(enter)
