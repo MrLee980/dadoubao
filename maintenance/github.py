@@ -20,6 +20,9 @@ REPO = (
 )
 API = (os.getenv("DADOUBAO_UPDATE_API", "https://api.github.com").strip() or "https://api.github.com").rstrip("/")
 WEB = (os.getenv("DADOUBAO_UPDATE_WEB", "https://github.com").strip() or "https://github.com").rstrip("/")
+# 国内加速代理前缀：已配置代理的 GitHub 下载地址 = PROXY + 原始地址（如 https://ghproxy.com/https://github.com/...）
+_proxy = (os.getenv("DADOUBAO_UPDATE_PROXY", "https://ghproxy.com/").strip())
+PROXY = (_proxy.rstrip("/") + "/") if _proxy else ""
 HOSTS = {
     "github.com",
     "api.github.com",
@@ -31,12 +34,12 @@ HOSTS = {
 for _extra in (os.getenv("DADOUBAO_UPDATE_HOSTS") or "").split(","):
     if _extra.strip():
         HOSTS.add(_extra.strip().lower())
-for _base in (API, WEB):
+for _base in (API, WEB, PROXY):
     _host = (urlsplit(_base).hostname or "").lower()
     if _host:
         HOSTS.add(_host)
 
-CACHE_SECONDS = 60
+CACHE_SECONDS = float(os.getenv("DADOUBAO_UPDATE_CACHE", "60"))
 _cache = {"at": 0.0, "data": None}
 
 
@@ -58,8 +61,30 @@ def allowed(url):
 
 class Trusted(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        ensure(allowed(newurl), "升级包下载地址不受信任")
+        # 下载会经过镜像/加速代理的多级跳转，只要求仍是 https；包本身由内置发布公钥验签，不信任传输层
+        ensure(allowed(newurl) or newurl.lower().startswith("https://"), "升级包下载地址不受信任")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def proxied(url):
+    """给 GitHub 下载地址套上代理前缀；未配置代理或已是代理地址时原样返回。"""
+    if not PROXY or not isinstance(url, str) or url.startswith(PROXY):
+        return url
+    return PROXY + url
+
+
+def alternates(url):
+    """返回尝试顺序：优先用户选定的地址、其次另一条线路（直连 <-> 代理）。"""
+    ensure(allowed(url), "升级包下载地址不受信任")
+    links = [url]
+    if PROXY:
+        if url.startswith(PROXY):
+            direct = url[len(PROXY):]
+            if allowed(direct):
+                links.append(direct)
+        elif allowed(url) and not url.startswith(PROXY):
+            links.append(PROXY + url)
+    return links
 
 
 OPENER = urllib.request.build_opener(Trusted)
@@ -132,8 +157,7 @@ def check(active):
     return latest
 
 
-def fetch(url, timeout=90):
-    ensure(allowed(url), "升级包下载地址不受信任")
+def download(url, timeout=90):
     request = urllib.request.Request(
         url,
         headers={"User-Agent": "dadoubao-updater", "Accept": "application/octet-stream"},
@@ -149,3 +173,15 @@ def fetch(url, timeout=90):
         raise UpdateError("下载升级包失败，请检查容器网络后重试，或手动上传升级包") from exc
     ensure(len(raw) <= LIMIT, "升级包超过 6 MiB")
     return raw
+
+
+def fetch(url, timeout=90):
+    """下载升级包：先按指定地址（直连或代理），网络失败自动换另一条线路重试。"""
+    links = alternates(url)
+    problem = None
+    for link in links:
+        try:
+            return download(link, timeout)
+        except UpdateError as exc:
+            problem = exc
+    raise problem or UpdateError("下载升级包失败，请检查容器网络后重试，或手动上传升级包")

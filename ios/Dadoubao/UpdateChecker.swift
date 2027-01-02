@@ -129,7 +129,7 @@ final class UpdateChecker {
         guard presenter.view.window != nil, presenter.presentedViewController == nil else { return }
         var text = ""
         if !latest.notes.isEmpty { text += String(latest.notes.prefix(500)) + "\n\n" }
-        text += "请打开全能签，在「大豆包软件源」中获取新版并自签安装。"
+        text += "请打开全能签，在「大豆包软件源」中获取新版并自签安装（国内网络可选「大豆包（代理下载）」）。"
         let alert = UIAlertController(title: "发现新版本 v\(latest.version)", message: text, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "复制软件源地址", style: .default) { _ in
             UIPasteboard.general.string = UpdateChecker.sourceURL

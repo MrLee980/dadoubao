@@ -36,6 +36,7 @@ def status(r):
     return {
         **control.info(),
         "fingerprint": hashlib.sha256(PUBLIC.read_bytes()).hexdigest()[:16],
+        "proxy": github.PROXY,
     }
 
 
@@ -51,7 +52,7 @@ def check(r):
         latest = github.check(current)
     except UpdateError as exc:
         return JsonResponse({"error": str(exc)}, status=502)
-    return {"current": current, "latest": latest}
+    return {"current": current, "latest": latest, "proxy": github.PROXY}
 
 
 @endpoint(admin=True, raw=True)
@@ -81,6 +82,10 @@ def activate(r):
             require(github.allowed(link.get("url")), "升级包下载地址不受信任")
             require(link.get("version") == data.get("target"), "更新版本不一致")
             remote = link["url"]
+            if link.get("proxy") is True:
+                remote = github.proxied(remote)
+                require(github.allowed(remote), "代理地址不可用，请检查 DADOUBAO_UPDATE_PROXY")
+            require(github.allowed(remote), "升级包下载地址不受信任")
     require(isinstance(data, dict))
     try:
         version(data["expected"])

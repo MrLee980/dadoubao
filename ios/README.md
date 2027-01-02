@@ -3,10 +3,11 @@
 大豆包 iOS 客户端采用 **WKWebView 混合架构**，与安卓客户端功能对齐：复用网页全部业务（档案管理、16 MiB 分片上传、水印预览、Yjs 实时协作等），原生层负责容器、文件选择、下载与系统分享。内置档案库域名 `https://dadoubao.442580.xyz`，打开即用。
 
 - 部署目标：iOS 15.0 及以上，支持 iPhone 与 iPad（`TARGETED_DEVICE_FAMILY = 1,2`）
-- 当前版本：0.5.7（build 6）
+- 当前版本：0.5.8（build 7）
 - 语言：Swift 5，SwiftUI 生命周期 + UIKit 根控制器
 - 包名：`com.mrlee.dadoubao`
 - 交付物：**未签名 IPA**，由全能签等工具在设备端自行签名安装
+- 软件源条目：全能签源包含「大豆包」（GitHub 直连）与「大豆包（代理下载）」（`https://ghproxy.com/` 前缀加速，同一 IPA）两项，按网络情况任选其一
 
 ## 目录结构
 
@@ -25,7 +26,7 @@ ios/
 ├── scripts/
 │   └── build-ipa.sh            # 未签名构建 + 打包脚本
 └── source/
-    ├── dadoubao-sign.json       # 全能签软件源
+    ├── dadoubao-sign.json       # 全能签软件源（直连 + ghproxy 代理下载两个条目）
     └── altstore.json           # AltStore/Feather/SideStore 软件源
 ```
 

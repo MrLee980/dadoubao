@@ -16,7 +16,7 @@
 ```
 android/
 ├── app/
-│   ├── build.gradle.kts          # 模块构建配置、签名、依赖（版本 0.5.7 / versionCode 6）
+│   ├── build.gradle.kts          # 模块构建配置、签名、依赖（版本 0.5.8 / versionCode 7）
 │   ├── proguard-rules.pro
 │   └── src/
 │       ├── main/
@@ -134,7 +134,7 @@ python ops/release_android.py app-release.apk \
 | `/api/mobile/latest` | GET | 返回最新清单；未配置时返回空清单（version 0.0.0） |
 | `/api/mobile/package/<版本>.dapk` | GET | 下载签名包，文件名白名单校验，防路径穿越 |
 
-App 启动约 2 秒后自动检查更新：优先查询 GitHub Releases（`api.github.com/repos/MrLee980/dadoubao/releases`，取带 `.apk` 的最新正式版本并按版本号比较），下载后校验大小与 GitHub 提供的 SHA-256，再调起系统安装器覆盖安装（APK 签名由系统安装器校验）；安装完成后由 `UpdateCleanupReceiver` 与下次启动时的 `ApkInstaller.cleanup` 清理缓存中的安装包。GitHub 不可达时回退本页服务端 `/api/mobile/latest` 的 `.dapk` 清单（Ed25519 验签）。网页端也可通过 JS 桥 `DadoubaoNative.requestAppUpdate()` 主动触发。
+App 启动约 2 秒后自动检查更新：优先查询 GitHub Releases（`api.github.com/repos/MrLee980/dadoubao/releases`，取带 `.apk` 的最新正式版本并按版本号比较），下载后校验大小与 GitHub 提供的 SHA-256，再调起系统安装器覆盖安装（APK 签名由系统安装器校验）；安装完成后由 `UpdateCleanupReceiver` 与下次启动时的 `ApkInstaller.cleanup` 清理缓存中的安装包。GitHub 不可达时回退本页服务端 `/api/mobile/latest` 的 `.dapk` 清单（Ed25519 验签）。更新弹窗提供「立即安装」（直连）和「代理下载」（`https://ghproxy.com/` 前缀加速，见 `UpdateManager.proxiedUrl`）两个选项；任一线路下载失败会自动换另一条线路重试。网页端也可通过 JS 桥 `DadoubaoNative.requestAppUpdate()` 主动触发。
 
 ### 4. JS 桥能力（注入对象 `DadoubaoNative`）
 

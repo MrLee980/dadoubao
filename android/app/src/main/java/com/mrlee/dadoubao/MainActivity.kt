@@ -266,19 +266,24 @@ class MainActivity : AppCompatActivity(), NativeBridge.Listener {
         val message = buildString {
             append("版本：").append(info.version)
             if (info.notes.isNotBlank()) append("\n\n").append(info.notes)
+            if (info.packageUrl.startsWith("https://github.com/")) {
+                val host = UpdateManager.PROXY_PREFIX.removePrefix("https://").trimEnd('/')
+                append("\n\n国内网络直连较慢时，可选择「代理下载」（").append(host).append(" 加速）")
+            }
             if (info.force) append("\n\n").append(getString(R.string.update_force))
         }
         updateDialog = AlertDialog.Builder(this)
             .setTitle(R.string.update_title)
             .setMessage(message)
             .setCancelable(!info.force)
-            .setPositiveButton(R.string.update_install) { _, _ -> startDownload(info) }
+            .setPositiveButton(R.string.update_install) { _, _ -> startDownload(info, false) }
+            .setNeutralButton(R.string.update_proxy) { _, _ -> startDownload(info, true) }
             .setNegativeButton(R.string.update_later) { d, _ -> d.dismiss() }
             .create()
             .also { it.show() }
     }
 
-    private fun startDownload(info: UpdateInfo) {
+    private fun startDownload(info: UpdateInfo, useProxy: Boolean) {
         if (!installer.canInstall()) {
             Toast.makeText(this, "请先允许安装未知来源应用", Toast.LENGTH_LONG).show()
             startActivity(installer.buildInstallPermissionIntent())
@@ -298,9 +303,14 @@ class MainActivity : AppCompatActivity(), NativeBridge.Listener {
 
         lifecycleScope.launch {
             try {
-                val verified = updateManager.downloadVerify(info) { percent ->
-                    progressBar.progress = percent
-                }
+                val verified = updateManager.downloadVerify(
+                    info,
+                    useProxy,
+                    onProgress = { percent -> progressBar.progress = percent },
+                    onNotice = { text ->
+                        Toast.makeText(this@MainActivity, text, Toast.LENGTH_SHORT).show()
+                    },
+                )
                 progressDialog?.dismiss()
                 AppConfig.get(this@MainActivity).lastUpdateCheck = System.currentTimeMillis()
                 installer.install(verified.apk)

@@ -106,16 +106,25 @@ def verify(root):
     state = root / "state"
     github = {"releases": [], "assets": {}}
 
+    github["hits"] = {}
+
     class FakeGitHub(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
         def do_GET(self):
-            if self.path.startswith("/repos/") and self.path.endswith("/releases?per_page=30"):
+            github["hits"][self.path] = github["hits"].get(self.path, 0) + 1
+            path = self.path
+            if path.startswith("/gh/"):
+                # 模拟 ghproxy 风格的前缀代理：/gh/<原始 URL>
+                inner = path[len("/gh/"):]
+                path = "/" + inner.split("://", 1)[-1].split("/", 1)[-1] if "://" in inner else inner
+                path = "/" + path.lstrip("/")
+            if path.startswith("/repos/") and path.endswith("/releases?per_page=30"):
                 body = json.dumps(github["releases"]).encode()
                 kind = "application/json"
-            elif self.path in github["assets"]:
-                body = github["assets"][self.path]
+            elif path in github["assets"]:
+                body = github["assets"][path]
                 kind = "application/octet-stream"
             else:
                 self.send_response(404)
@@ -136,7 +145,9 @@ def verify(root):
         "ARCHIVE_HOST": HOST,
         "PYTHONPATH": "",
         "DADOUBAO_UPDATE_API": fake_url,
+        "DADOUBAO_UPDATE_PROXY": fake_url + "/gh/",
         "DADOUBAO_UPDATE_HOSTS": "127.0.0.1",
+        "DADOUBAO_UPDATE_CACHE": "0",
     }
     for args in [("migrate", "--noinput"), ("prepare",)]:
         subprocess.run(
@@ -382,6 +393,42 @@ def verify(root):
         installed = admin.wait(four)
         assert installed["kind"] == "安装更新", installed
         assert (state / "updates" / (four + ".zdup")).read_bytes() == good_four
+        check_data()
+        # 代理下载：remote.proxy=True 时走 ghproxy 前缀（/gh/<原始地址>）
+        six = "9.1.6"
+        good_six = build(root, six, "代理下载更新", key)
+        github["assets"]["/assets/" + six + ".zdup"] = good_six
+        github["releases"].insert(
+            0,
+            {
+                "tag_name": "v" + six,
+                "draft": False,
+                "prerelease": False,
+                "body": "代理加速更新",
+                "published_at": "2027-01-02T00:10:00Z",
+                "assets": [
+                    {
+                        "name": f"dadoubao-{six}.zdup",
+                        "size": len(good_six),
+                        "browser_download_url": fake_url + "/assets/" + six + ".zdup",
+                    }
+                ],
+            },
+        )
+        found = req("/maintenance/check")
+        assert found["latest"]["version"] == six and found["latest"]["newer"] is True, found
+        assert found["proxy"] == fake_url + "/gh/", found
+        admin.activate(
+            four,
+            six,
+            code=200,
+            otp=fresh_otp(),
+            remote={"url": found["latest"]["url"], "version": six, "proxy": True},
+        )
+        proxied = admin.wait(six)
+        assert proxied["kind"] == "安装更新", proxied
+        assert (state / "updates" / (six + ".zdup")).read_bytes() == good_six
+        assert any(k.startswith("/gh/") for k in github["hits"]), github["hits"]
         check_data()
     fake.shutdown()
     print(

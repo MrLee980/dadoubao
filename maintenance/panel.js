@@ -195,7 +195,11 @@ $('authorization').onsubmit = async (e) => {
       const header = new TextEncoder().encode(JSON.stringify(opts));
       await api('activate', new Blob([header, file]), { 'X-Options-Size': String(header.length) });
     } else if (installing === 'remote') {
-      await api('activate', { ...opts, remote: { url: remote.url, version: remote.version } });
+      const proxy = proxyPrefix() ? $('useProxy').checked : false;
+      await api('activate', {
+        ...opts,
+        remote: { url: remote.url, version: remote.version, proxy },
+      });
     } else await api('activate', opts);
     $('confirm').close();
     msg();
@@ -215,12 +219,31 @@ function cmp(a, b) {
   for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
   return 0;
 }
+function proxyPrefix() {
+  return (state && state.proxy) || '';
+}
+function proxyReady() {
+  const prefix = proxyPrefix();
+  $('proxyBox').hidden = !prefix;
+  if (prefix) $('proxyName').textContent = prefix.replace(/^https?:\/\//, '').replace(/\/$/, '');
+  return prefix;
+}
+function syncDownload() {
+  const direct = $('download').dataset.direct;
+  if (!direct) return;
+  const prefix = proxyPrefix();
+  $('download').href = prefix && $('useProxy').checked ? prefix + direct : direct;
+}
 function showUpdate(text, notes, opts = {}) {
   $('checkText').textContent = text;
   $('checkNotes').textContent = notes || '';
   $('onlineInstall').hidden = !opts.install;
   $('download').hidden = !opts.download;
-  if (opts.download) $('download').href = opts.download;
+  if (opts.download) $('download').dataset.direct = opts.download;
+  $('download').textContent = '下载升级包';
+  syncDownload();
+  proxyReady();
+  $('proxyBox').hidden = !proxyPrefix() || (!opts.install && !opts.download);
   remote = opts.install ? opts.pkg : null;
 }
 async function browserCheck(serverMsg) {
@@ -270,6 +293,7 @@ async function checkUpdate() {
   remote = null;
   $('onlineInstall').hidden = true;
   $('download').hidden = true;
+  $('proxyBox').hidden = true;
   $('recheck').disabled = true;
   $('checkText').textContent = '正在检查 GitHub 新版本…';
   $('checkNotes').textContent = '';
@@ -297,6 +321,7 @@ async function checkUpdate() {
     $('recheck').disabled = !!state?.phase;
   }
 }
+$('useProxy').onchange = () => syncDownload();
 $('recheck').onclick = () => checkUpdate();
 $('onlineInstall').onclick = () => {
   if (remote) ask(remote.version, '安装', 'remote');

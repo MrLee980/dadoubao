@@ -21,6 +21,11 @@ ICON_URL = (
     f"{RAW_BASE}/ios/Dadoubao/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
 )
 
+# 国内网络访问 GitHub Releases 较慢时的加速代理前缀（可用环境变量更换或设为空关闭）
+PROXY_PREFIX = os.getenv("IOS_PROXY_PREFIX", "https://ghproxy.com/").strip()
+if PROXY_PREFIX and not PROXY_PREFIX.endswith("/"):
+    PROXY_PREFIX += "/"
+
 DESCRIPTION = (
     "大豆包企业内部档案库 iOS 客户端。WebView 混合架构，内置档案库域名，打开即用；"
     "支持文件选择、下载、系统分享，档案管理、实时协作、分片上传等能力与网页端一致。"
@@ -33,6 +38,10 @@ def release_url(version: str, filename: str) -> str:
         f"https://github.com/{REPO}/releases/download/"
         f"v{version}/{filename}"
     )
+
+
+def proxy_url(url: str) -> str:
+    return PROXY_PREFIX + url if PROXY_PREFIX else url
 
 
 def build_sign_source(version, date_iso, ipa_name, size, source_url):
@@ -55,7 +64,28 @@ def build_sign_source(version, date_iso, ipa_name, size, source_url):
                 "iconURL": ICON_URL,
                 "tintColor": "4A7DEC",
                 "size": size,
-            }
+            },
+            # 同一安装包的代理下载条目：GitHub 直连较慢或失败时使用
+            *(
+                [
+                    {
+                        "name": "大豆包（代理下载）",
+                        "type": "4",  # IPA 直连下载
+                        "version": version,
+                        "versionDate": date_iso,
+                        "versionDescription": DESCRIPTION
+                        + " 本条目经 ghproxy 代理加速下载，适合国内网络，安装包与直连条目完全相同。",
+                        "lock": "0",  # 免费
+                        "downloadURL": proxy_url(release_url(version, ipa_name)),
+                        "isLanZouCloud": "0",
+                        "iconURL": ICON_URL,
+                        "tintColor": "4A7DEC",
+                        "size": size,
+                    }
+                ]
+                if PROXY_PREFIX
+                else []
+            ),
         ],
     }
 
