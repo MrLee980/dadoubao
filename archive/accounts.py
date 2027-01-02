@@ -70,10 +70,15 @@ def person(u):
     }
 
 
-def signin(r, u):
+def signin(r, u, remember=False):
     r.session.flush()
     rotate_token(r)
     r.session.update({"uid": u.pk, "revision": u.revision})
+    if remember:
+        # 自动登录：会话有效期延长到 30 天，并在活动时续期（见 common.endpoint）
+        r.session["remember"] = True
+        r.session["seen"] = int(time.time())
+        r.session.set_expiry(settings.REMEMBER_SESSION_AGE)
     return info(r)
 
 
@@ -137,7 +142,7 @@ def register(r):
         )
         audit(r.user, "注册管理员", dept.name)
         audit(r.user, "登录", "首个管理员")
-        return signin(r, r.user)
+        return signin(r, r.user, d.get("remember") is True)
 
 
 def throttle(key):
@@ -184,7 +189,7 @@ def login(r):
             r.user.save()
         Attempt.objects.filter(pk=name).delete()
         audit(r.user, "登录", "网页端")
-        return signin(r, r.user)
+        return signin(r, r.user, d.get("remember") is True)
 
 
 @endpoint(public=True)
@@ -200,6 +205,7 @@ def logout(r):
 def security(r):
     d, u = r.data, r.user
     action = d.get("action")
+    remember = bool(r.session.get("remember"))
     throttle(u.login)
     require(
         "current" in d and check_password(credential(d, "current"), u.password),
@@ -239,7 +245,7 @@ def security(r):
         r.user = u
         Attempt.objects.filter(pk=u.login).delete()
         audit(u, label, "已撤销其他会话")
-        return signin(r, u)
+        return signin(r, u, remember)
 
 
 @endpoint("GET")

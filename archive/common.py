@@ -1,6 +1,8 @@
 import json
+import time
 from functools import wraps
 
+from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import IntegrityError
 from django.http import HttpResponseBase, JsonResponse
@@ -55,6 +57,12 @@ def endpoint(method="POST", admin=False, public=False, raw=False, temporary=Fals
                     .select_related("department")
                     .first()
                 )
+                if r.user and r.session.get("remember"):
+                    # 自动登录会话滑动续期：每小时最多写一次会话，30 天内活跃即保持登录
+                    now = int(time.time())
+                    if now - r.session.get("seen", 0) >= 3600:
+                        r.session["seen"] = now
+                        r.session.set_expiry(settings.REMEMBER_SESSION_AGE)
                 if not public:
                     require(r.user, "会话已失效，请重新登录", 401)
                     require(temporary or not r.user.temporary, "请先更改临时密码", 403)

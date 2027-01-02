@@ -1483,6 +1483,24 @@ fieldset {
     justify-content: flex-end;
   }
 }
+.loginform input[type='checkbox'] {
+  min-height: 0;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.loginform .remember {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-top: -8px;
+}
+.loginform .remember label.check {
+  font-size: 13px;
+  font-weight: 500;
+  color: #566986;
+  cursor: pointer;
+}
 .loginform .switch-auth {
   border: none;
   background: none;

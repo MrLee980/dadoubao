@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 
 import pyotp
+from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.test import Client, TestCase, override_settings
 from pycrdt import Doc, Map, Text
@@ -284,6 +285,22 @@ class Workflow(TestCase):
             200,
         )
         self.assertEqual(c.get("/api/records").status_code, 401)
+
+    def test_remember_login(self):
+        cookie_name = settings.SESSION_COOKIE_NAME
+        c = Client()
+        cred = {"login": "u1", "password": self.secret}
+        r = post(c, "login", **cred, remember=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertGreater(int(r.cookies[cookie_name]["max-age"]), 29 * 24 * 3600)
+        self.assertTrue(c.session.get("remember"))
+        self.assertEqual(c.get("/api/records").status_code, 200)
+        c2 = Client()
+        r3 = post(c2, "login", **cred)
+        self.assertLessEqual(int(r3.cookies[cookie_name]["max-age"]), 12 * 3600)
+        self.assertFalse(c2.session.get("remember", False))
+        post(c, "logout")
+        self.assertNotIn("remember", c.session)
 
     def test_lifecycle(self):
         c = Client()

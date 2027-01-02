@@ -98,6 +98,8 @@ const registering = ref(false),
   submitted = ref(false);
 const login = ref({}),
   challenge = ref(false),
+  rememberPwd = ref(true),
+  autoLogin = ref(true),
   popup = ref(''),
   form = ref({}),
   selected = ref(null),
@@ -120,6 +122,43 @@ function say(s) {
   clearTimeout(timer);
   timer = setTimeout(() => (toast.value = ''), 3400);
 }
+const CRED_KEY = 'ddb_saved_login';
+function readSaved() {
+  try {
+    const raw = localStorage.getItem(CRED_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(decodeURIComponent(escape(atob(raw))));
+    return data && typeof data === 'object' ? data : null;
+  } catch {
+    return null;
+  }
+}
+function writeSaved(data) {
+  try {
+    if (!data) localStorage.removeItem(CRED_KEY);
+    else localStorage.setItem(CRED_KEY, btoa(unescape(encodeURIComponent(JSON.stringify(data)))));
+  } catch {
+    /* 本地存储不可用时忽略，不影响正常登录 */
+  }
+}
+function saveLogin() {
+  if (!rememberPwd.value) {
+    writeSaved(null);
+    return;
+  }
+  writeSaved({
+    login: login.value.login || '',
+    password: login.value.password || '',
+    remember: true,
+    auto: autoLogin.value,
+  });
+}
+watch(autoLogin, (v) => {
+  if (v) rememberPwd.value = true;
+});
+watch(rememberPwd, (v) => {
+  if (!v) autoLogin.value = false;
+});
 async function run(fn) {
   if (busy.value) return;
   busy.value = true;
@@ -164,23 +203,66 @@ async function init() {
 }
 onMounted(() =>
   run(async () => {
+    const saved = readSaved();
+    if (saved) {
+      login.value.login = saved.login || '';
+      login.value.password = saved.password || '';
+      rememberPwd.value = saved.remember !== false;
+      autoLogin.value = saved.auto === true;
+    }
     await api('session');
     registering.value = auth.first;
     auth.ready = true;
     await init();
+    if (!auth.user && !registering.value && !challenge.value && autoLogin.value && login.value.login && login.value.password) {
+      await silentLogin();
+    }
   }),
 );
+async function silentLogin() {
+  try {
+    const d = await api('login', {
+      login: login.value.login,
+      password: login.value.password,
+      remember: autoLogin.value,
+    });
+    if (d.challenge) {
+      challenge.value = true;
+      return;
+    }
+    if (d.pending) return;
+    saveLogin();
+    login.value = {};
+    await init();
+  } catch (e) {
+    // 自动登录失败（如密码已改）：停用自动登录，保留回填的账号密码，避免反复重试触发限流
+    autoLogin.value = false;
+    const saved = readSaved();
+    if (saved) {
+      saved.auto = false;
+      writeSaved(saved);
+    }
+    error.value = e.message || '';
+  }
+}
 function switchMode() {
   submitted.value = false;
   registering.value = !challenge.value && !registering.value;
   challenge.value = false;
   login.value = {};
   error.value = '';
+  if (!registering.value) {
+    const saved = readSaved();
+    if (saved) login.value = { login: saved.login || '', password: saved.password || '' };
+  }
 }
 function enter() {
   run(async () => {
     submitted.value = false;
-    const d = await api(registering.value ? 'register' : 'login', login.value);
+    const d = await api(registering.value ? 'register' : 'login', {
+      ...login.value,
+      remember: autoLogin.value,
+    });
     if (d.pending) {
       login.value = { login: login.value.login };
       submitted.value = true;
@@ -192,12 +274,18 @@ function enter() {
       challenge.value = true;
       return;
     }
+    saveLogin();
     login.value = {};
     await init();
   });
 }
 async function quit() {
   await api('logout', {});
+  const saved = readSaved();
+  if (saved) {
+    saved.auto = false;
+    writeSaved(saved);
+  }
   location.reload();
 }
 const crumbs = computed(() => (directory.value ? directory.value.split('/') : []));
@@ -568,6 +656,10 @@ const staff = computed(() => dir.value.users.filter((u) => u.active && u.id !== 
           v-model="login.otp"
           autocomplete="one-time-code"
       /></label>
+      <div class="remember" v-if="!registering && !challenge">
+        <label class="check"><input type="checkbox" v-model="rememberPwd" />记住密码</label>
+        <label class="check"><input type="checkbox" v-model="autoLogin" />自动登录</label>
+      </div>
       <p class="error" v-if="error">{{ error }}</p>
       <button class="primary" :disabled="busy">
         {{ registering ? (auth.first ? '注册管理员并登录' : '提交注册申请') : '登录' }} <ArrowRight />
